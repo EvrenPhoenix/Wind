@@ -130,6 +130,20 @@ test("the page sends HSTS, Permissions-Policy and Cross-Origin-Opener-Policy, as
   assert.equal(r.headers.get("cross-origin-opener-policy"), "same-origin");
 });
 
+test("the page names its canonical address and describes its social image; robots.txt points to a sitemap", async () => {
+  const html = await (await get(bare, "/")).text();
+  assert.ok(html.includes(`<link rel="canonical" href="${ORIGIN}/">`), "canonical link");
+  assert.match(html, /<meta property="og:image:alt" content="[^"]{20,}">/);
+  assert.match(html, /<meta name="twitter:image:alt" content="[^"]{20,}">/);
+  const robots = await (await get(bare, "/robots.txt")).text();
+  assert.ok(robots.split("\n").includes(`Sitemap: ${ORIGIN}/sitemap.xml`), "Sitemap line");
+  assert.match(robots, /^Disallow: \/api\/$/m);
+  const sitemap = await get(bare, "/sitemap.xml");
+  assert.equal(sitemap.status, 200);
+  assert.match(sitemap.headers.get("content-type"), /^application\/xml/);
+  assert.ok((await sitemap.text()).includes(`<loc>${ORIGIN}/</loc>`), "the page is in the sitemap");
+});
+
 test("serves the manifest, icons, font, chess files and service worker", async () => {
   const m = await get(bare, "/manifest.webmanifest");
   assert.equal(m.status, 200);
