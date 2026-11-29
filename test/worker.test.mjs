@@ -169,7 +169,7 @@ test("serves the manifest, icons, font, chess files and service worker", async (
 
 test("health is unchanged: it reports whether Wind has its key, and needs no session", async () => {
   assert.deepEqual(await (await get(bare, "/api/health")).json(),
-    { ok: true, service: "my-creation-api", configured: false, providers: { nvidia: false }, active: ["nvidia"], model: "AI assistant" });
+    { ok: true, service: "assistant-api", configured: false, providers: { nvidia: false }, active: ["nvidia"], model: "AI assistant" });
   assert.equal((await (await get(keyed, "/api/health")).json()).configured, true);
 });
 

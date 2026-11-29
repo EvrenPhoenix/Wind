@@ -730,7 +730,7 @@ export default{async fetch(req,env,ctx){const later=p=>{try{if(ctx&&ctx.waitUnti
  // ---- OPEN_API_ROUTES (worker/turnstile.js): the only API routes served before the Turnstile check ----
  const route=req.method+" "+u.pathname;
  // health: older open pages still read providers and active
- if(route==="GET /api/health"){const on=!!env.NVIDIA_API_KEY;return json({ok:true,service:"my-creation-api",configured:on,providers:{nvidia:on},active:["nvidia"],model:"AI assistant"},200,h)}
+ if(route==="GET /api/health"){const on=!!env.NVIDIA_API_KEY;return json({ok:true,service:"assistant-api",configured:on,providers:{nvidia:on},active:["nvidia"],model:"AI assistant"},200,h)}
  // the Turnstile session: how the page gets one
  if(route==="GET /api/session"||route==="POST /api/session")return sessionApi(req,env,h);
  // ---- Protected by default: every other /api/ request needs a Turnstile session, checked here before any route,
