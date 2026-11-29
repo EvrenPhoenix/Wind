@@ -165,7 +165,7 @@ test("chat rejects bad requests before calling any AI", async () => {
     assert.equal(r.status, status, JSON.stringify(body).slice(0, 60));
     assert.match((await r.json()).error, msg);
   }
-  const wrongMethod = await get(keyed, "/api/chat");
+  const wrongMethod = await get(keyed, "/api/chat", { headers: { Cookie: cookie, "CF-Connecting-IP": "198.51.100.40" } });
   assert.equal(wrongMethod.status, 405);
 });
 
@@ -177,9 +177,13 @@ test("other sites can't call the API", async () => {
   }
 });
 
-test("unknown paths are 404", async () => {
-  const r = await get(bare, "/api/nope");
-  assert.equal(r.status, 404);
+test("unknown paths: 404 outside /api/; under /api/ they need a session first, then 404", async () => {
+  assert.equal((await get(bare, "/nope")).status, 404);
+  const closed = await get(bare, "/api/nope", { headers: { "CF-Connecting-IP": IP } });
+  assert.equal(closed.status, 403);
+  assert.equal((await closed.json()).code, "verification_required");
+  const cookie = await session(bare);
+  assert.equal((await get(bare, "/api/nope", { headers: { Cookie: cookie, "CF-Connecting-IP": IP } })).status, 404);
 });
 
 // ---- Turnstile bot check ------------------------------------------------------------------------------------------
@@ -325,8 +329,10 @@ test("Cloudflare's test keys need no special case: their result names example.co
   assert.equal(live.status, 403, "with the live hostname, a test key can't start a session");
 });
 
-test("/api/session allows only GET and POST, and its POST has its own size limit", async () => {
-  assert.equal((await get(keyed, "/api/session", { method: "PUT", headers: { Origin: ORIGIN } })).status, 405);
+test("/api/session is open for GET and POST only, and its POST has its own size limit", async () => {
+  const put = await get(keyed, "/api/session", { method: "PUT", headers: { Origin: ORIGIN } });
+  assert.equal(put.status, 403, "other methods need a session like any route");
+  assert.equal((await put.json()).code, "verification_required");
   const big = await postJson(keyed, "/api/session", { token: "t", pad: "x".repeat(5000) }, { "CF-Connecting-IP": "198.51.100.80" });
   assert.equal(big.status, 413);
 });

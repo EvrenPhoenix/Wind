@@ -731,12 +731,16 @@ function manifestFor(t){const m=JSON.parse(MANIFEST);if(t==="dark"){m.theme_colo
  return new Response(JSON.stringify(m),{headers:{"X-Content-Type-Options":"nosniff","Content-Type":"application/manifest+json; charset=utf-8","Cache-Control":"public, max-age=3600"}})}
 
 export default{async fetch(req,env,ctx){const later=p=>{try{if(ctx&&ctx.waitUntil)ctx.waitUntil(p);else p.catch(()=>{})}catch(e){}};const u=new URL(req.url);if(u.pathname==="/"&&(req.method==="GET"||req.method==="HEAD"))return page(req);if(req.method==="GET"||req.method==="HEAD"){const a=u.pathname==="/manifest.webmanifest"?manifestFor(u.searchParams.get("t")):asset(u.pathname);if(a)return a}const c=cors(req,env),h=c.h;if(!c.ok)return json({error:"Origin not allowed"},403,h);if(req.method==="OPTIONS")return new Response(null,{status:204,headers:h});
+ // ---- OPEN_API_ROUTES (worker/turnstile.js): the only API routes served before the Turnstile check ----
+ const route=req.method+" "+u.pathname;
  // health: older open pages still read providers and active
- if(u.pathname==="/api/health"&&req.method==="GET"){const on=!!env.NVIDIA_API_KEY;return json({ok:true,service:"my-creation-api",configured:on,providers:{nvidia:on},active:["nvidia"],model:"AI assistant"},200,h)}
- // Turnstile bot check (worker/turnstile.js): /api/session gives the page its session, and every AI endpoint needs
- // one. Checked here, before any CHAT_LIMITER bucket is counted or any provider is called.
- if(u.pathname==="/api/session")return sessionApi(req,env,h);
- if(AI_PATHS.has(u.pathname)&&req.method==="POST"){const no=await tsRequire(req,env);if(no)return json(no.body,no.status,h)}
+ if(route==="GET /api/health"){const on=!!env.NVIDIA_API_KEY;return json({ok:true,service:"my-creation-api",configured:on,providers:{nvidia:on},active:["nvidia"],model:"AI assistant"},200,h)}
+ // the Turnstile session: how the page gets one
+ if(route==="GET /api/session"||route==="POST /api/session")return sessionApi(req,env,h);
+ // ---- Protected by default: every other /api/ request needs a Turnstile session, checked here before any route,
+ // CHAT_LIMITER bucket or provider call. Put new endpoints under /api/; never add one that calls a provider to
+ // OPEN_API_ROUTES.
+ if(u.pathname.startsWith("/api/")){const no=await tsRequire(req,env);if(no)return json(no.body,no.status,h)}
  if(u.pathname==="/api/followups"){if(req.method!=="POST")return json({error:"Method not allowed"},405,h);return followupsApi(req,env,h)}
  if(u.pathname==="/api/wisp/talk"||u.pathname==="/api/wisp/face"){if(req.method!=="POST")return json({error:"Method not allowed"},405,h);return u.pathname==="/api/wisp/talk"?wispTalkApi(req,env,h):wispFaceApi(req,env,h)}
  if(u.pathname==="/api/chess/face"||u.pathname==="/api/chess/talk"){if(req.method!=="POST")return json({error:"Method not allowed"},405,h);return u.pathname==="/api/chess/face"?botFace(req,env,h):botTalk(req,env,h)}

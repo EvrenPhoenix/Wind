@@ -3,14 +3,23 @@
 // {token} checks a Turnstile token with Siteverify (the secret, the token and CF-Connecting-IP; then success and the
 // hostname: there is one widget per hostname, so the sitekey and hostname tie a token to this site) and sets a signed,
 // HttpOnly, SameSite=Strict cookie that lasts TS_SECONDS.
-// Every AI endpoint (AI_PATHS) needs that cookie. api.js checks it before CHAT_LIMITER or anything else runs, so a
-// refused request costs nothing and never reaches NVIDIA, Groq, Tavily or LangSearch.
+// This is the one shared check. The fetch handler in api.js runs tsRequire for every /api/ request that isn't on
+// OPEN_API_ROUTES, before any route, CHAT_LIMITER bucket or provider call, so a refused request costs nothing and never
+// reaches NVIDIA, Groq, Tavily or LangSearch, and an endpoint added later is protected by default.
 // The cookie holds its expiry and an HMAC (key derived from TURNSTILE_SECRET_KEY) over that expiry, this hostname and
 // the visitor's network (the IPv4 address, or the IPv6 /64): it can't be forged, and one solved challenge can't be
 // shared across many networks.
 // Fail closed: if Siteverify can't be reached or reports an error on its side, or TURNSTILE_SITE_KEY,
-// TURNSTILE_SECRET_KEY or TURNSTILE_HOSTNAMES is missing, no session is issued and the AI endpoints answer 503.
-const AI_PATHS=new Set(["/api/chat","/api/followups","/api/wisp/talk","/api/wisp/face","/api/chess/face","/api/chess/talk"]);
+// TURNSTILE_SECRET_KEY or TURNSTILE_HOSTNAMES is missing, no session is issued and protected routes answer 503. There is
+// no bypass flag or development skip.
+// The only /api/ routes that answer without a session. Each entry is a deliberate exception: never add a route that
+// calls NVIDIA, Groq, Tavily, LangSearch or any other paid AI or search provider. test/turnstile-guard.test.mjs checks
+// that this list is exactly what the fetch handler serves before the check.
+const OPEN_API_ROUTES=new Set([
+ "GET /api/health",    // uptime check; older open pages also read providers and active from it
+ "GET /api/session",   // the public sitekey and whether this visitor has a session
+ "POST /api/session",  // exchanges a Turnstile token for a session, after Siteverify accepts it
+]);
 const TS_SITEVERIFY="https://challenges.cloudflare.com/turnstile/v0/siteverify",TS_COOKIE="__Host-wind-ai",TS_SECONDS=3600,TS_MAX_TOKEN=2048;
 const TS_MSG={required:"Wind needs a quick security check first. Please try again.",failed:"The quick security check didn't go through. Please try again.",unavailable:"Wind's security check isn't available right now. Please try again in a minute."};
 const tsRefusal=kind=>({status:kind==="unavailable"?503:403,body:{error:TS_MSG[kind],code:"verification_"+kind}});
@@ -37,12 +46,13 @@ function tsCookie(req){for(const part of String(req.headers.get("Cookie")||"").s
 async function tsExpiry(req,t,now=Date.now()){if(!t.secret)return 0;const m=/^(\d{10})\.([A-Za-z0-9_-]{43})$/.exec(tsCookie(req));if(!m)return 0;
  const exp=Number(m[1]),s=Math.floor(now/1000);if(exp<=s||exp>s+TS_SECONDS)return 0;
  try{return await crypto.subtle.verify("HMAC",await tsKey(t.secret),tsUnB64(m[2]),tsSigned(exp,new URL(req.url).hostname,tsNetwork(req)))?exp:0}catch(e){return 0}}
-// for the AI endpoints: null when the request may go on, otherwise the refusal to send
+// the shared check, for every /api/ request not on OPEN_API_ROUTES: null when the request may go on, otherwise the
+// refusal to send
 async function tsRequire(req,env){const t=tsConfig(env);if(!tsReady(t)){tsLog("error","turnstile_not_configured");return tsRefusal("unavailable")}
  return await tsExpiry(req,t)?null:tsRefusal("required")}
+// GET and POST /api/session (both on OPEN_API_ROUTES; other methods get the check like any route)
 async function sessionApi(req,env,h){const t=tsConfig(env),no=kind=>{const r=tsRefusal(kind);return json(r.body,r.status,h)};
  if(req.method==="GET"){const exp=await tsExpiry(req,t);return json({siteKey:t.siteKey||null,active:exp>0,expiresAt:exp||null},200,h)}
- if(req.method!=="POST")return json({error:"Method not allowed"},405,{...h,Allow:"GET, POST"});
  // its own CHAT_LIMITER bucket, so a flood of bad tokens can't reach Siteverify unchecked and never uses a chat bucket
  if(await botLimited(env,req,"session"))return json({error:"Too many checks. Try again in a few seconds.",code:"busy",retryAfter:15},429,{...h,"Retry-After":"15"});
  if(!tsReady(t)){tsLog("error","turnstile_not_configured");return no("unavailable")}
