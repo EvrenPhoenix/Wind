@@ -63,7 +63,8 @@ that Wind isn't set up. `npm run dev` runs `wrangler dev` too, and Wrangler buil
 | `src/page/js/_begin.js`, `_end.js` | The wrapper that turns the modules into one script. |
 | `src/wisp-shade.js` | Wisp's clay lighting, run in a Web Worker. |
 | `src/icons/`, `src/fonts/`, `src/chess/`, `src/manifest.webmanifest` | Embedded files. `index.json` files keep their order and encoding. The licence notes `src/fonts/OFL.txt` and `src/chess/engine/README.md` are not embedded. |
-| `build.mjs` | The build: empties `dist/`, then puts `src/` together into `dist/worker.js` and `dist/stockfish-19-lite-single.bin`. |
+| `build.mjs` | The build: empties `dist/`, then puts `src/` together into `dist/worker.js` and `dist/stockfish-19-lite-single.bin` (`assemble()` does the putting together in memory). |
+| `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `.gemini/settings.json` | The rules every person and AI agent follows here: `AGENTS.md` holds them, `CLAUDE.md` imports it, the Copilot file copies its shared rule word for word, and the Gemini setting points at it. |
 | `wrangler.jsonc` | The live Worker's Cloudflare settings. Changing one here changes it on the live site at the next deploy. |
 | `test/` | The tests (below). |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md`, `SECURITY.md` | The MIT licence for Wind's own code, the licences of the third-party parts, and how to report a security problem. |
@@ -72,13 +73,20 @@ that Wind isn't set up. `npm run dev` runs `wrangler dev` too, and Wrangler buil
 
 ## Tests
 
-`npm test` runs two sets. Neither reaches an AI provider.
+`npm test` runs these sets. None reaches an AI provider. CI runs them with `TURNSTILE_LIVE_SITEVERIFY=1`, which adds a
+check against the real Siteverify with Cloudflare's public test keys.
 
 - **Worker**: the Worker runs locally under Miniflare. It serves the page, manifest, icons, font, chess files and
   service worker. It answers the health check and rejects bad chat requests, wrong methods and other sites' calls.
   The Turnstile tests (Siteverify is mocked) cover passing, rejected, missing and oversized tokens, expired, tampered
   and copied cookies, Siteverify being down or settings missing (503, fail closed), that refused requests never count
   against `CHAT_LIMITER`, and that logs never hold a token, the secret or an IP address.
+- **Turnstile guard** (`test/turnstile-guard.test.mjs`): runs the built Worker under plain Node, so it also works
+  where workerd can't start. It fails if any `/api/` route can reach a provider without a session, if
+  `OPEN_API_ROUTES` stops matching what the fetch handler serves before the check, if an endpoint is dispatched
+  outside `/api/`, or if a new AI endpoint is not listed in its `AI_ROUTES`.
+- **Agent rules** (`test/agent-rules.test.mjs`): fails if `AGENTS.md`, `CLAUDE.md`, the Copilot file or the Gemini
+  setting drift apart.
 - **Renderer**: 45 sample replies, each finished and cut at five points mid-stream, plus 11 tricky half-written
   prefixes, must render exactly as in `test/golden/renderer.json`. To record new output on purpose after changing
   the renderer: `UPDATE_GOLDEN=1 node --test test/renderer.test.mjs`.
@@ -115,24 +123,30 @@ browser is asking:
    challenge. The "Wind AI features" widget is in Managed mode with appearance "interaction-only": most visitors see
    nothing, and a small panel appears only when Turnstile wants a tick.
 2. The page sends the single-use token to `POST /api/session`. The Worker checks it with Siteverify (the secret, the
-   token and `CF-Connecting-IP`; then `success`, the `hostname` against `TURNSTILE_HOSTNAMES`, and the action
-   `wind-ai`) and sets a signed, HttpOnly, `SameSite=Strict` cookie, `__Host-wind-ai`, that lasts an hour.
-3. Every AI request needs that cookie. The fetch handler checks it before any `CHAT_LIMITER` bucket is counted or any
-   provider is called: without a valid session the answer is `403` with `code: "verification_required"`, and the page
-   runs a new check and sends the request once more. A rejected token gets `403 verification_failed`.
+   token and `CF-Connecting-IP`; then `success` and the `hostname` against `TURNSTILE_HOSTNAMES`; there is one widget
+   per hostname, so the sitekey and hostname tie a token to this site) and sets a signed, HttpOnly, `SameSite=Strict`
+   cookie, `__Host-wind-ai`, that lasts an hour.
+3. **Protected by default.** The fetch handler serves only the routes on `OPEN_API_ROUTES`
+   (`src/worker/turnstile.js`: `GET /api/health` and `GET`/`POST /api/session`) before the check. Every other `/api/`
+   request, of any method, needs the cookie (`tsRequire`), checked before any route, `CHAT_LIMITER` bucket or provider
+   call, so an endpoint added later under `/api/` is covered automatically. Without a valid session the answer is
+   `403` with `code: "verification_required"`, and the page runs a new check and sends the request once more. A
+   rejected token gets `403 verification_failed`.
 
 The cookie is an HMAC (keyed from `TURNSTILE_SECRET_KEY`) over its expiry, the hostname and the visitor's network (the
 IPv4 address, or the IPv6 /64), so one solved challenge can't be copied to other networks or forged.
 
 **Fail closed.** If Siteverify can't be reached or reports an error on its side, or `TURNSTILE_SITE_KEY`,
-`TURNSTILE_SECRET_KEY` or `TURNSTILE_HOSTNAMES` is missing, no session is issued and the AI endpoints answer
+`TURNSTILE_SECRET_KEY` or `TURNSTILE_HOSTNAMES` is missing, no session is issued and protected routes answer
 `503 verification_unavailable`, logged at error level (the "Worker errors (logged)" monitor sees it). The page,
-chess against Stockfish and `/api/health` keep working.
+chess against Stockfish and `/api/health` keep working. There is no bypass flag or development skip.
 
 The sitekey and hostname are public and live in `wrangler.jsonc`; the widget allows only
 `assistant-api.assistant-service.workers.dev`. The page CSP allows `https://challenges.cloudflare.com` in
 `script-src` and `frame-src`, and the service worker never handles `/api/` or other sites. For local runs,
-`.dev.vars.example` has Cloudflare's public test keys, which always pass on any hostname.
+`.dev.vars.example` has Cloudflare's public test keys and `TURNSTILE_HOSTNAMES=example.com`, the hostname their
+Siteverify result names; with the live hostname a test key never passes. `AGENTS.md` holds the rule for people and
+AI agents.
 
 ## Licence
 
