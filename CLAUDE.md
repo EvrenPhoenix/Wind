@@ -1,3 +1,7 @@
+@AGENTS.md
+
+All shared rules for AI agents live in AGENTS.md; open and follow it before changing code.
+
 # Wind: notes for Claude
 
 This repository is the source of the live site: the Cloudflare Worker `assistant-api`, at
@@ -8,7 +12,9 @@ but never deploys. Treat a deploy as a release. Push only changes the owner aske
 
 ## Commands
 
-- `npm test`: Worker tests (Miniflare) and the reply renderer's golden tests. Nothing calls an AI provider.
+- `npm test`: Worker tests (Miniflare), the Turnstile guard test, the agent-rules drift check and the reply
+  renderer's golden tests. Nothing calls an AI provider. CI also sets `TURNSTILE_LIVE_SITEVERIFY=1`, which adds a
+  check against the real Siteverify with Cloudflare's public test keys.
 - `npm run build`: builds `src/` into `dist/` (the Worker, with the page and its files inside).
 - `npm run deploy`: builds and deploys by hand (Wrangler uses `CLOUDFLARE_API_TOKEN` from the environment or a
   `npx wrangler login` session). Pushing to `main` does not deploy: CI only tests, builds and dry-runs.
@@ -21,12 +27,9 @@ which is why the page is one HTML file with everything inlined.
 
 - **Secrets** (API keys) live only on Cloudflare. Never put them in the repository, in `wrangler.jsonc` or in logs.
   Deploys keep them. `secrets.required` in `wrangler.jsonc` lists every one, so a deploy fails if one is missing;
-  update that list when a secret is added or removed.
-- **Turnstile guards every AI endpoint.** A new endpoint that calls a provider must go in `AI_PATHS`
-  (`src/worker/turnstile.js`), and the page must call it with `aiFetch()`, not `fetch()`. Keep the session check
-  before `CHAT_LIMITER` and any provider call, keep failing closed when Siteverify is down, and never log the token,
-  `TURNSTILE_SECRET_KEY` or an IP address. The sitekey and `TURNSTILE_HOSTNAMES` (public) live in `wrangler.jsonc`;
-  the widget is "Wind AI features" in the Cloudflare dashboard (Application security > Turnstile).
+  update that list when a secret is added or removed. The Turnstile widget is "Wind AI features" in the Cloudflare
+  dashboard (Application security > Turnstile); its sitekey and `TURNSTILE_HOSTNAMES` are public and live in
+  `wrangler.jsonc`.
 - **No preview versions.** Preview links are off (`"preview_urls": false`). Don't run `wrangler versions upload`
   or turn preview links back on unless the owner asks.
 - **`wrangler.jsonc` is the live configuration.** Its bindings, variables, compatibility date and observability
