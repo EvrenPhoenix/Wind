@@ -727,7 +727,11 @@ async function followupsApi(req,env,h){
 function manifestFor(t){const m=JSON.parse(MANIFEST);if(t==="dark"){m.theme_color="#08090c";m.background_color="#08090c"}else if(t==="light"){m.theme_color="#eef4fb"}
  return new Response(JSON.stringify(m),{headers:{"X-Content-Type-Options":"nosniff","Content-Type":"application/manifest+json; charset=utf-8","Cache-Control":"public, max-age=3600"}})}
 
-export default{async fetch(req,env,ctx){const later=p=>{try{if(ctx&&ctx.waitUntil)ctx.waitUntil(p);else p.catch(()=>{})}catch(e){}};const u=new URL(req.url);if(u.pathname==="/"&&(req.method==="GET"||req.method==="HEAD"))return page(req);if(req.method==="GET"||req.method==="HEAD"){const a=u.pathname==="/manifest.webmanifest"?manifestFor(u.searchParams.get("t")):asset(u.pathname,u.origin);if(a)return a}const c=cors(req,env),h=c.h;if(!c.ok)return json({error:"Origin not allowed"},403,h);if(req.method==="OPTIONS")return new Response(null,{status:204,headers:h});
+// workers.dev has no "Always Use HTTPS" setting and answers plain http:// too, so the fetch handler first sends those
+// requests to the same URL on https:// (HSTS then keeps the browser there). `wrangler dev` serves plain http on this
+// computer, so localhost and loopback addresses are left alone.
+const LOCAL_HOSTS=new Set(["localhost","127.0.0.1","[::1]"]);
+export default{async fetch(req,env,ctx){const later=p=>{try{if(ctx&&ctx.waitUntil)ctx.waitUntil(p);else p.catch(()=>{})}catch(e){}};const u=new URL(req.url);if(u.protocol==="http:"&&!LOCAL_HOSTS.has(u.hostname)){const to=new URL(u);to.protocol="https:";return new Response(null,{status:301,headers:{Location:to.href,"Cache-Control":"no-cache"}})}if(u.pathname==="/"&&(req.method==="GET"||req.method==="HEAD"))return page(req);if(req.method==="GET"||req.method==="HEAD"){const a=u.pathname==="/manifest.webmanifest"?manifestFor(u.searchParams.get("t")):asset(u.pathname,u.origin);if(a)return a}const c=cors(req,env),h=c.h;if(!c.ok)return json({error:"Origin not allowed"},403,h);if(req.method==="OPTIONS")return new Response(null,{status:204,headers:h});
  // ---- OPEN_API_ROUTES (worker/turnstile.js): the only API routes served before the Turnstile check ----
  const route=req.method+" "+u.pathname;
  // health, the same convention in both Workers: { ok: true, service: <the Worker's name> }. The other fields are what

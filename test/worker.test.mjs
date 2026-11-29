@@ -14,7 +14,7 @@ import { build } from "../build.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(HERE, "..", "src");
 const HOST = "wind.test";
-const ORIGIN = `http://${HOST}`;
+const ORIGIN = `https://${HOST}`;
 const IP = "203.0.113.7";
 const SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 const AI_PATHS = ["/api/chat", "/api/followups", "/api/wisp/talk", "/api/wisp/face", "/api/chess/face", "/api/chess/talk"];
@@ -215,6 +215,16 @@ test("API requests without an Origin header are refused, except GET and HEAD", a
   assert.equal(siteverifyCalls().length, 0, "refused before Siteverify");
   assert.equal((await get(keyed, "/api/health")).status, 200, "GET needs no Origin");
   assert.equal((await get(keyed, "/api/session")).status, 200, "GET needs no Origin");
+});
+
+test("plain http:// is sent to the same URL on https:// with 301, pages and API alike", async () => {
+  for (const [p, method] of [["/", "GET"], ["/og.jpg?v=6", "GET"], ["/api/health", "GET"], ["/api/chat", "POST"]]) {
+    const r = await bare.dispatchFetch(`http://${HOST}${p}`, { method, redirect: "manual" });
+    assert.equal(r.status, 301, `${method} ${p}`);
+    assert.equal(r.headers.get("location"), `https://${HOST}${p}`);
+  }
+  // https keeps HSTS, so browsers stay there.
+  assert.equal((await get(bare, "/")).headers.get("strict-transport-security"), "max-age=31536000; includeSubDomains");
 });
 
 test("a page address that doesn't exist gets an HTML 404 page with the page's security headers", async () => {
