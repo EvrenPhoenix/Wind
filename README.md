@@ -112,6 +112,9 @@ Deploys are made by hand: `npm run deploy` builds the Worker and runs `wrangler 
   | `TAVILY_API_KEY` | Web search when LangSearch finds nothing, news it lacks, and High mode |
   | `GROQ_API_KEY` | Web search as the last resort (a Groq model's built-in browser search) |
   | `TURNSTILE_SECRET_KEY` | The bot check in front of the AI endpoints (Siteverify and the session cookie; below) |
+- After a deploy, `GET /api/health` answers `{"ok":true,"service":"assistant-api",...}`: the uptime check, the same
+  convention as Englishy's (`{"ok":true,"service":"englishy"}`), plus `configured`, `providers`, `active` and `model`,
+  which older open pages still read.
 - Preview links (Version URLs) are off on purpose (`"preview_urls": false` in `wrangler.jsonc`).
 - To undo a bad deploy, put the previous version back: `npx wrangler rollback` (or choose a version in the
   Cloudflare dashboard, Workers & Pages > assistant-api > Deployments). Then revert the commit on `main`, so the next

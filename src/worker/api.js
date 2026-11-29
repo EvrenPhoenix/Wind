@@ -730,7 +730,8 @@ function manifestFor(t){const m=JSON.parse(MANIFEST);if(t==="dark"){m.theme_colo
 export default{async fetch(req,env,ctx){const later=p=>{try{if(ctx&&ctx.waitUntil)ctx.waitUntil(p);else p.catch(()=>{})}catch(e){}};const u=new URL(req.url);if(u.pathname==="/"&&(req.method==="GET"||req.method==="HEAD"))return page(req);if(req.method==="GET"||req.method==="HEAD"){const a=u.pathname==="/manifest.webmanifest"?manifestFor(u.searchParams.get("t")):asset(u.pathname,u.origin);if(a)return a}const c=cors(req,env),h=c.h;if(!c.ok)return json({error:"Origin not allowed"},403,h);if(req.method==="OPTIONS")return new Response(null,{status:204,headers:h});
  // ---- OPEN_API_ROUTES (worker/turnstile.js): the only API routes served before the Turnstile check ----
  const route=req.method+" "+u.pathname;
- // health: older open pages still read providers and active
+ // health, the same convention in both Workers: { ok: true, service: <the Worker's name> }. The other fields are what
+ // older open pages still read (configured, providers, active, model); Englishy's has none to add.
  if(route==="GET /api/health"){const on=!!env.NVIDIA_API_KEY;return json({ok:true,service:"assistant-api",configured:on,providers:{nvidia:on},active:["nvidia"],model:"AI assistant"},200,h)}
  // the Turnstile session: how the page gets one
  if(route==="GET /api/session"||route==="POST /api/session")return sessionApi(req,env,h);
