@@ -16,6 +16,10 @@
   "compatibility_date": "2026-11-06",
   "workers_dev": true,
   "preview_urls": false,
+  // Observability, the same in both Workers (assistant-api and Englishy's englishy). Workers Logs record every request
+  // (logs.head_sampling_rate 1): the "Worker errors (logged)" and "Worker crashes" Monitors count those logs, so
+  // keep them on at 1. Traces record 5% of requests. From 1 Dec 2026 a Free account gets 0.5 GB a day for logs and
+  // traces together; at a few thousand requests a day both stay far below it.
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,
