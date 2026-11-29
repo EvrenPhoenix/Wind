@@ -13,6 +13,9 @@
   "base_dir": "dist",
   "find_additional_modules": true,
   "rules": [{ "type": "Data", "globs": ["**/*.bin"], "fallthrough": false }],
+  // No source map: Wind is uploaded as built, without a bundler (no_bundle), so dist/worker.js is its readable source
+  // and error lines in Workers Logs and Workers Issues point into it directly. (Englishy is bundled and uploads one.)
+  "upload_source_maps": false,
   // assistant-api stays on 2026-11-06 for now; Englishy runs on 2026-11-19. Wind's tests run in Miniflare 4.20260730,
   // which can't run dates after 2026-07-30 (test/worker.test.mjs uses 2026-07-01), and the local runtime doesn't start
   // on the owner's Windows PC, so a later date couldn't be tested before a deploy. From 2026-11-17 on, request.signal
