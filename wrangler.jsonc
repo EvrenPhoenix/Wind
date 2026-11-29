@@ -13,6 +13,11 @@
   "base_dir": "dist",
   "find_additional_modules": true,
   "rules": [{ "type": "Data", "globs": ["**/*.bin"], "fallthrough": false }],
+  // assistant-api stays on 2026-11-06 for now; Englishy runs on 2026-11-19. Wind's tests run in Miniflare 4.20260730,
+  // which can't run dates after 2026-07-30 (test/worker.test.mjs uses 2026-07-01), and the local runtime doesn't start
+  // on the owner's Windows PC, so a later date couldn't be tested before a deploy. From 2026-11-17 on, request.signal
+  // reports a visitor who leaves and the new module registry is used. Move to Englishy's date once the tests can run
+  // it, and check the live site after any change of date.
   "compatibility_date": "2026-11-06",
   "workers_dev": true,
   "preview_urls": false,
