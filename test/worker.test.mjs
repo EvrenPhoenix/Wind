@@ -177,6 +177,18 @@ test("other sites can't call the API", async () => {
   }
 });
 
+test("API requests without an Origin header are refused, except GET and HEAD", async () => {
+  outboundCalls.length = 0;
+  for (const p of ["/api/chat", "/api/session", "/api/followups", "/api/wisp/talk"]) {
+    const r = await get(keyed, p, { method: "POST", headers: { "Content-Type": "application/json", "CF-Connecting-IP": IP }, body: JSON.stringify({ message: "hi", token: "t" }) });
+    assert.equal(r.status, 403, p);
+    assert.equal((await r.json()).error, "Origin not allowed");
+  }
+  assert.equal(siteverifyCalls().length, 0, "refused before Siteverify");
+  assert.equal((await get(keyed, "/api/health")).status, 200, "GET needs no Origin");
+  assert.equal((await get(keyed, "/api/session")).status, 200, "GET needs no Origin");
+});
+
 test("unknown paths: 404 outside /api/; under /api/ they need a session first, then 404", async () => {
   assert.equal((await get(bare, "/nope")).status, 404);
   const closed = await get(bare, "/api/nope", { headers: { "CF-Connecting-IP": IP } });

@@ -8,7 +8,7 @@ Only the live site is supported: https://assistant-api.assistant-service.workers
 
 The AI endpoints (`/api/chat`, `/api/followups`, `/api/wisp/*`, `/api/chess/*`) use the owner's NVIDIA, Groq, Tavily and LangSearch keys and need no account, so they are guarded in this order:
 
-1. **Origin check.** A request from another website's page is refused; this does not stop scripts.
+1. **Origin check.** A request from another website's page is refused, and so is any API request other than GET or HEAD that has no `Origin` header (browsers always send one with a POST). This does not stop scripts that fake the header.
 2. **Turnstile bot check, on by default.** Every `/api/` request needs a session cookie, except the few routes on `OPEN_API_ROUTES` in `src/worker/turnstile.js` (health and the session endpoint itself), none of which reaches a provider. The Worker issues the cookie only after Cloudflare Turnstile's Siteverify accepts a token (checking `success` and the hostname). The cookie is signed with a key derived from `TURNSTILE_SECRET_KEY`, lasts an hour and only works from the network (IPv4 address or IPv6 /64) it was issued to. Requests without it get `403` before any limit is counted or any provider is called. If Siteverify can't be reached, the check **fails closed**: no session, and protected routes answer `503`. `test/turnstile-guard.test.mjs` fails CI if an endpoint can reach a provider without a session. See the README section "Bot check (Turnstile)".
 3. **Per-visitor limit.** `CHAT_LIMITER`: 30 requests a minute per IP, counted separately for each endpoint (and for `/api/session`). There is no daily or global cap.
 
