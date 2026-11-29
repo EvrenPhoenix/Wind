@@ -74,7 +74,7 @@ before(async () => {
   await Promise.all([bare.ready, keyed.ready, limited.ready, unset.ready, dummy.ready]);
 });
 after(async () => { await Promise.all([bare, keyed, limited, unset, dummy].map((mf) => mf?.dispose())); });
-beforeEach(() => { verify = { success: true, hostname: HOST, action: "wind-ai" }; outboundCalls.length = 0; });
+beforeEach(() => { verify = { success: true, hostname: HOST }; outboundCalls.length = 0; });
 
 const get = (mf, p, init) => mf.dispatchFetch(ORIGIN + p, init);
 const postJson = (mf, p, body, headers = {}) =>
@@ -187,7 +187,7 @@ test("unknown paths are 404", async () => {
 test("GET /api/session gives the public sitekey and says there is no session yet", async () => {
   const r = await get(keyed, "/api/session");
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { siteKey: TURNSTILE.TURNSTILE_SITE_KEY, action: "wind-ai", active: false, expiresAt: null });
+  assert.deepEqual(await r.json(), { siteKey: TURNSTILE.TURNSTILE_SITE_KEY, active: false, expiresAt: null });
 });
 
 test("every AI endpoint refuses requests without a session, before any limit or provider call", async () => {
@@ -233,13 +233,14 @@ test("a passing token starts an hour-long session in a locked-down cookie", asyn
   assert.equal(st.expiresAt, j.expiresAt);
 });
 
-test("tokens Siteverify rejects, or for another hostname or action, get a 403 and no cookie", async () => {
+test("tokens Siteverify rejects, or for another hostname, get a 403 and no cookie", async () => {
   for (const v of [
     { success: false, "error-codes": ["invalid-input-response"] },
     { success: false, "error-codes": ["timeout-or-duplicate"] },
-    { success: true, hostname: "evil.example", action: "wind-ai" },
-    { success: true, hostname: HOST, action: "another-form" },
-    { success: true, hostname: HOST },
+    { success: true, hostname: "evil.example" },
+    { success: true, hostname: "example.com" },
+    { success: true },
+    { success: "true", hostname: HOST },
   ]) {
     verify = v;
     const r = await postJson(keyed, "/api/session", { token: "bad-token" });
@@ -316,10 +317,12 @@ test("a session follows the visitor's network: one IPv4 address, or one IPv6 /64
   assert.equal(other.status, 403);
 });
 
-test("Cloudflare's dummy test secret works for local runs (its result has no action)", async () => {
+test("Cloudflare's test keys need no special case: their result names example.com, which only local runs allow", async () => {
   verify = { success: true, hostname: "example.com" };
   const r = await postJson(dummy, "/api/session", { token: "XXXX.DUMMY.TOKEN.XXXX" });
   assert.equal(r.status, 200);
+  const live = await postJson(keyed, "/api/session", { token: "XXXX.DUMMY.TOKEN.XXXX" });
+  assert.equal(live.status, 403, "with the live hostname, a test key can't start a session");
 });
 
 test("/api/session allows only GET and POST, and its POST has its own size limit", async () => {

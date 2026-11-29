@@ -27,7 +27,7 @@ function tsLoad() {
   return tsLoading;
 }
 // one challenge: resolves with its token (single use, valid 300 s, so it is sent straight away)
-async function tsChallenge(siteKey, action) {
+async function tsChallenge(siteKey) {
   const turnstile = await tsLoad();
   return new Promise((resolve, reject) => {
     const box = document.createElement("div"), note = document.createElement("p"), slot = document.createElement("div");
@@ -42,7 +42,7 @@ async function tsChallenge(siteKey, action) {
     const timer = setTimeout(() => finish(tsError("timeout")), TS_TIMEOUT);
     try {
       id = turnstile.render(slot, {
-        sitekey: siteKey, action, appearance: "interaction-only",
+        sitekey: siteKey, appearance: "interaction-only",
         theme: document.documentElement.dataset.theme === "light" ? "light" : "dark",
         callback: token => finish(null, token),
         // 110xxx: the widget is misconfigured (sitekey or hostname); 200xxx: its frame couldn't load. Retrying won't help.
@@ -60,7 +60,7 @@ async function tsStart() {
   const st = await s.json();
   if (st.active && st.expiresAt && st.expiresAt * 1000 - TS_RENEW > Date.now()) { tsEnds = st.expiresAt * 1000; return; }
   if (!st.siteKey) throw tsError("unavailable");
-  const token = await tsChallenge(st.siteKey, st.action);
+  const token = await tsChallenge(st.siteKey);
   const r = await fetch("/api/session", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ token }) });
   let j = {}; try { j = await r.json(); } catch (e) {}
   if (r.status === 429) throw Object.assign(new Error("**Slow down a little.** Try again in a few seconds."), { notice: true });

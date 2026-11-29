@@ -1,7 +1,8 @@
 // ---- Bot check for the AI endpoints: Cloudflare Turnstile (Managed mode; most visitors see nothing) ----
 // The page gets a session from /api/session. GET says whether the visitor has one and gives the public sitekey. POST
-// {token} checks a Turnstile token with Siteverify (the secret, the token and CF-Connecting-IP; then success, the
-// hostname and the action) and sets a signed, HttpOnly, SameSite=Strict cookie that lasts TS_SECONDS.
+// {token} checks a Turnstile token with Siteverify (the secret, the token and CF-Connecting-IP; then success and the
+// hostname: there is one widget per hostname, so the sitekey and hostname tie a token to this site) and sets a signed,
+// HttpOnly, SameSite=Strict cookie that lasts TS_SECONDS.
 // Every AI endpoint (AI_PATHS) needs that cookie. api.js checks it before CHAT_LIMITER or anything else runs, so a
 // refused request costs nothing and never reaches NVIDIA, Groq, Tavily or LangSearch.
 // The cookie holds its expiry and an HMAC (key derived from TURNSTILE_SECRET_KEY) over that expiry, this hostname and
@@ -10,14 +11,11 @@
 // Fail closed: if Siteverify can't be reached or reports an error on its side, or TURNSTILE_SITE_KEY,
 // TURNSTILE_SECRET_KEY or TURNSTILE_HOSTNAMES is missing, no session is issued and the AI endpoints answer 503.
 const AI_PATHS=new Set(["/api/chat","/api/followups","/api/wisp/talk","/api/wisp/face","/api/chess/face","/api/chess/talk"]);
-const TS_SITEVERIFY="https://challenges.cloudflare.com/turnstile/v0/siteverify",TS_COOKIE="__Host-wind-ai",TS_SECONDS=3600,TS_ACTION="wind-ai",TS_MAX_TOKEN=2048;
+const TS_SITEVERIFY="https://challenges.cloudflare.com/turnstile/v0/siteverify",TS_COOKIE="__Host-wind-ai",TS_SECONDS=3600,TS_MAX_TOKEN=2048;
 const TS_MSG={required:"Wind needs a quick security check first. Please try again.",failed:"The quick security check didn't go through. Please try again.",unavailable:"Wind's security check isn't available right now. Please try again in a minute."};
 const tsRefusal=kind=>({status:kind==="unavailable"?503:403,body:{error:TS_MSG[kind],code:"verification_"+kind}});
 function tsConfig(env){return{siteKey:String(env.TURNSTILE_SITE_KEY||"").trim(),secret:String(env.TURNSTILE_SECRET_KEY||"").trim(),hostnames:String(env.TURNSTILE_HOSTNAMES||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean)}}
 const tsReady=t=>!!(t.siteKey&&t.secret&&t.hostnames.length);
-// Cloudflare's dummy secrets for local runs (1x…AA passes, 2x…AA fails, 3x…AA reports a spent token) give no action,
-// so the action check is skipped for them only. Real secrets start with 0x.
-const tsTestSecret=s=>/^[123]x0+AA$/.test(s);
 function tsLog(level,event,detail){console[level](JSON.stringify({event,...(detail||{})}))}   // never the token, the secret or an IP
 // the visitor's network: the IPv4 address, or the first 64 bits of an IPv6 address
 function tsNetwork(req){const ip=String(req.headers.get("CF-Connecting-IP")||"").trim().toLowerCase();if(!ip.includes(":"))return ip||"unknown";
@@ -43,7 +41,7 @@ async function tsExpiry(req,t,now=Date.now()){if(!t.secret)return 0;const m=/^(\
 async function tsRequire(req,env){const t=tsConfig(env);if(!tsReady(t)){tsLog("error","turnstile_not_configured");return tsRefusal("unavailable")}
  return await tsExpiry(req,t)?null:tsRefusal("required")}
 async function sessionApi(req,env,h){const t=tsConfig(env),no=kind=>{const r=tsRefusal(kind);return json(r.body,r.status,h)};
- if(req.method==="GET"){const exp=await tsExpiry(req,t);return json({siteKey:t.siteKey||null,action:TS_ACTION,active:exp>0,expiresAt:exp||null},200,h)}
+ if(req.method==="GET"){const exp=await tsExpiry(req,t);return json({siteKey:t.siteKey||null,active:exp>0,expiresAt:exp||null},200,h)}
  if(req.method!=="POST")return json({error:"Method not allowed"},405,{...h,Allow:"GET, POST"});
  // its own CHAT_LIMITER bucket, so a flood of bad tokens can't reach Siteverify unchecked and never uses a chat bucket
  if(await botLimited(env,req,"session"))return json({error:"Too many checks. Try again in a few seconds.",code:"busy",retryAfter:15},429,{...h,"Retry-After":"15"});
@@ -56,7 +54,7 @@ async function sessionApi(req,env,h){const t=tsConfig(env),no=kind=>{const r=tsR
  catch(e){tsLog("error","turnstile_siteverify_unreachable",{reason:String(e&&e.message||e).slice(0,80)});return no("unavailable")}
  const codes=Array.isArray(r&&r["error-codes"])?r["error-codes"].map(String).slice(0,5):[];
  if(codes.some(c=>c==="internal-error"||c.includes("input-secret"))){tsLog("error","turnstile_siteverify_error",{codes});return no("unavailable")}
- const host=r&&typeof r.hostname==="string"?r.hostname.toLowerCase():"",hostOk=t.hostnames.includes(host),actionOk=tsTestSecret(t.secret)||(r&&r.action)===TS_ACTION;
- if(!r||r.success!==true||!hostOk||!actionOk){tsLog("warn","turnstile_rejected",{codes,...(hostOk?{}:{hostname:host.slice(0,100)}),...(actionOk?{}:{action:String(r&&r.action||"").slice(0,40)})});return no("failed")}
+ const host=r&&typeof r.hostname==="string"?r.hostname.toLowerCase():"",hostOk=t.hostnames.includes(host);
+ if(!r||r.success!==true||!hostOk){tsLog("warn","turnstile_rejected",{codes,...(hostOk?{}:{hostname:host.slice(0,100)})});return no("failed")}
  const exp=Math.floor(Date.now()/1000)+TS_SECONDS,value=await tsSign(t.secret,new URL(req.url).hostname,tsNetwork(req),exp);
  return json({ok:true,expiresAt:exp},200,{...h,"Set-Cookie":TS_COOKIE+"="+value+"; Max-Age="+TS_SECONDS+"; Path=/; Secure; HttpOnly; SameSite=Strict"})}
