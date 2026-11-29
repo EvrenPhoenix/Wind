@@ -34,7 +34,7 @@ const EMBEDS = [
 ];
 const PAGE_STYLE = "styles.css";
 const PAGE_SCRIPTS = ["boot-theme.js", "boot-sidebar.js", "app"];
-const APP_MODULES = ["markdown.js", "app.js", "comeback.js", "chess-rules.js", "chess-ui.js", "chess-bot.js", "wisp.js", "tabs.js"];
+const APP_MODULES = ["turnstile.js", "markdown.js", "app.js", "comeback.js", "chess-rules.js", "chess-ui.js", "chess-bot.js", "wisp.js", "tabs.js"];
 const MAIN_MODULE = "worker.js";
 const DATA_MODULE = { name: "stockfish-19-lite-single.bin", file: "chess/engine/stockfish-19-lite-single.wasm" };
 
