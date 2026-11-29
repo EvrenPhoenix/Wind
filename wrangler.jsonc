@@ -57,6 +57,9 @@
     // https://example.com). The API answers only the site itself without it. Englishy reads the same name.
   },
   "ratelimits": [
+    // 30 requests a minute per IP for each of the six AI endpoints (each has its own bucket, so up to 180 a minute in
+    // all): more than a chat with follow-ups, Wisp or a fast chess game sends, and a spam shield in front of the
+    // providers.
     { "name": "CHAT_LIMITER", "namespace_id": "62110606", "simple": { "limit": 30, "period": 60 } }
   ]
 }
