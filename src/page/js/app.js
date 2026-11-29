@@ -1,6 +1,6 @@
 // ============================================================================
 // Wind — the chat page.
-// Chats live only in this browser (localStorage). Replies stream from /api/chat (worker-api.js).
+// Chats live only in this browser (localStorage). Replies stream from /api/chat (src/worker/api.js).
 // ============================================================================
 const $ = id => document.getElementById(id);
 const STORE = "my-creation-chat-ui-v1", THEME_KEY = "my-creation-theme", SIDEBAR_KEY = "lumi-sidebar";

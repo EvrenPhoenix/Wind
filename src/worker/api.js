@@ -382,11 +382,11 @@ function chessPlacement(fen){   // the real placement: {white:["Ke1",...],black:
  for(const k of["white","black"])out[k].sort((a,b)=>CHESS_ORDER.indexOf(a[0])-CHESS_ORDER.indexOf(b[0])||a.localeCompare(b));
  return out}
 
-// ---------------------------------------------------------------- chess: Wind's face (NVIDIA) and voice (Groq)
+// ---------------------------------------------------------------- chess: Wind's face and voice (both NVIDIA)
 // The chess page has a bot face and a trash-talk chat. Neither touches the game: Stockfish in the browser plays every
 // move. Now and then the page sends the board (FEN), the moves so far, what just happened and Stockfish's evaluation:
-// /api/chess/face asks a fast NVIDIA model which expression the face shows, /api/chess/talk asks Groq for a sarcastic
-// line, or a reply to what the player typed. The prompts are built here from validated data. The player's own chat
+// /api/chess/face asks a fast NVIDIA model which expression the face shows, /api/chess/talk asks an NVIDIA model for a
+// sarcastic line, or a reply to what the player typed. The prompts are built here from validated data. The player's own chat
 // lines are the only free text, at most 10 of 200 characters.
 const BOT_MOODS=["calm","curious","smug","happy","laugh","surprised","annoyed","worried","bored","cool","wink","dizzy"];
 const BOT_EVENTS={start:"The game just started, and Wind is eager to begin.","you-move":"The human just moved.","wind-move":"Wind just moved.",
@@ -510,7 +510,7 @@ async function botFace(req,env,h){
  for(const[i,model]of list.entries()){const left=end-Date.now();if(left<600)break;const p=await botFaceCall(env,keys,model,x,ask,allowed,i<list.length-1?Math.min(left,3200):left);if(p)return out(p)}
  return out(null)}
 // Wind's voice. NVIDIA writes it, with its own key (the main NVIDIA key when that one is rate-limited). Groq wrote it
-// before: that version is botTalkGroq in dormant.js.
+// before; that version (botTalkGroq) is only in this repository's git history.
 const BOT_TALK_MODELS="nvidia/nemotron-3.5-super-vl-120b-a12b,nvidia/nemotron-3.5-lightning-30b-a3b";
 const BOT_TALK_MODELS_BN="google/gemma-4-31b-it,nvidia/nemotron-3.5-super-vl-120b-a12b";   // Bengali: Gemma writes it naturally (slower)
 // one line of at most 25 words: longer answers are cut at the last sentence that fits
