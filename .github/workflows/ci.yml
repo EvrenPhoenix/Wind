@@ -26,8 +26,14 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - name: Worker and renderer tests
+      # test/*.test.mjs: the Worker tests (Miniflare), the Turnstile guard test (every endpoint that can reach a provider
+      # needs a session; fails closed), the agent-rules drift check and the renderer's golden tests.
+      # TURNSTILE_LIVE_SITEVERIFY adds one check against the real Siteverify with Cloudflare's public test keys.
+      # This job (`test`) is the one to require before merging.
+      - name: Worker tests, Turnstile guard, agent-rules drift check and renderer tests
         run: npm test
+        env:
+          TURNSTILE_LIVE_SITEVERIFY: "1"
       - name: Build the Worker
         run: npm run build
       - name: Bundle check

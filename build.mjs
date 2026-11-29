@@ -6,7 +6,8 @@
 //   node build.mjs
 //
 // How the pieces fit together:
-// - The Worker's code is src/worker/shell.js (serves the page and its files) followed by src/worker/api.js (the API).
+// - The Worker's code is src/worker/shell.js (serves the page and its files), then src/worker/turnstile.js (the bot
+//   check in front of the AI endpoints), then src/worker/api.js (the API).
 // - Large values appear in that code as __embed("NAME"). Each is replaced by its value from EMBEDS, as a JSON literal.
 // - The page, src/page/index.html, marks where its stylesheet and scripts go with /*@embed NAME*/. Its main script
 //   ("app") is page/js/_begin.js, the APP_MODULES in order, then page/js/_end.js: one function around all of them.
@@ -20,7 +21,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(HERE, "src");
 const DIST = path.join(HERE, "dist");
 
-const WORKER_PARTS = ["worker/shell.js", "worker/api.js"];
+const WORKER_PARTS = ["worker/shell.js", "worker/turnstile.js", "worker/api.js"];
 const EMBEDS = [
   { name: "PAGE_HTML", kind: "page" },
   { name: "ICONS", kind: "files", dir: "icons" },
@@ -33,7 +34,7 @@ const EMBEDS = [
 ];
 const PAGE_STYLE = "styles.css";
 const PAGE_SCRIPTS = ["boot-theme.js", "boot-sidebar.js", "app"];
-const APP_MODULES = ["markdown.js", "app.js", "comeback.js", "chess-rules.js", "chess-ui.js", "chess-bot.js", "wisp.js", "tabs.js"];
+const APP_MODULES = ["turnstile.js", "markdown.js", "app.js", "comeback.js", "chess-rules.js", "chess-ui.js", "chess-bot.js", "wisp.js", "tabs.js"];
 const MAIN_MODULE = "worker.js";
 const DATA_MODULE = { name: "stockfish-19-lite-single.bin", file: "chess/engine/stockfish-19-lite-single.wasm" };
 
@@ -74,10 +75,15 @@ function embedValue(e) {
   }
 }
 
-export function build() {
+// The Worker's modules, put together in memory (nothing is written): { "worker.js": Buffer, "<engine>.bin": Buffer }.
+export function assemble() {
   let code = WORKER_PARTS.map((f) => read(f)).join("");
   for (const e of EMBEDS) code = put(code, `__embed("${e.name}")`, JSON.stringify(embedValue(e)), "worker");
-  const files = { [MAIN_MODULE]: Buffer.from(code, "utf8"), [DATA_MODULE.name]: read(DATA_MODULE.file, null) };
+  return { [MAIN_MODULE]: Buffer.from(code, "utf8"), [DATA_MODULE.name]: read(DATA_MODULE.file, null) };
+}
+
+export function build() {
+  const files = assemble();
   // Start from an empty dist/: wrangler.jsonc uploads every module-like file in it (base_dir "dist",
   // find_additional_modules), so anything left over from an earlier run would be deployed too.
   fs.rmSync(DIST, { recursive: true, force: true });

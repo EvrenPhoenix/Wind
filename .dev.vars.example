@@ -5,3 +5,8 @@ NVIDIA_TALK_KEY=
 GROQ_API_KEY=
 LANGSEARCH_API_KEY=
 TAVILY_API_KEY=
+# Cloudflare's public Turnstile test keys: they always pass, on any hostname (localhost too), and their Siteverify
+# result names example.com. They replace the live sitekey and hostname for local runs only.
+TURNSTILE_SITE_KEY=1x00000000000000000000AA
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+TURNSTILE_HOSTNAMES=example.com
