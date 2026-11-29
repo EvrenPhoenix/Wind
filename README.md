@@ -48,10 +48,12 @@ that Wind isn't set up. `npm run dev` runs `wrangler dev` too, and Wrangler buil
 | Path | What it is |
 |---|---|
 | `src/worker/shell.js` | Serves the page and its files (icons, manifest, font, chess pieces, Stockfish, Wisp's shading script, service worker). Large embedded files appear as `__embed("NAME")`, and the build fills them in. |
+| `src/worker/turnstile.js` | The bot check in front of the AI endpoints: `/api/session` and the session cookie (see [Bot check](#bot-check-turnstile)). |
 | `src/worker/api.js` | The API: `/api/chat` (NVIDIA models, web research, weather), `/api/followups`, `/api/wisp/*`, `/api/chess/*`, `/api/health`. |
 | `src/page/index.html` | The page markup. `/*@embed …*/` marks where the stylesheet and scripts go. |
 | `src/page/styles.css` | All of the page's styles. |
 | `src/page/boot-theme.js`, `boot-sidebar.js` | Two tiny scripts that run before the page draws (theme, sidebar). |
+| `src/page/js/turnstile.js` | `aiFetch()`, which every AI request uses: it gets a Turnstile session first when the page has none. |
 | `src/page/js/markdown.js` | The reply renderer: Markdown, maths, chemistry, code highlighting, citations, and the Bengali digit and letter rules. |
 | `src/page/js/app.js` | The chat: storage, streaming playback, sending, sources, weather card, read aloud, history. |
 | `src/page/js/comeback.js` | Follow-up questions, Share, Wisp's "has something to say" dot, and the chess record. |
@@ -74,6 +76,9 @@ that Wind isn't set up. `npm run dev` runs `wrangler dev` too, and Wrangler buil
 
 - **Worker**: the Worker runs locally under Miniflare. It serves the page, manifest, icons, font, chess files and
   service worker. It answers the health check and rejects bad chat requests, wrong methods and other sites' calls.
+  The Turnstile tests (Siteverify is mocked) cover passing, rejected, missing and oversized tokens, expired, tampered
+  and copied cookies, Siteverify being down or settings missing (503, fail closed), that refused requests never count
+  against `CHAT_LIMITER`, and that logs never hold a token, the secret or an IP address.
 - **Renderer**: 45 sample replies, each finished and cut at five points mid-stream, plus 11 tricky half-written
   prefixes, must render exactly as in `test/golden/renderer.json`. To record new output on purpose after changing
   the renderer: `UPDATE_GOLDEN=1 node --test test/renderer.test.mjs`.
@@ -86,13 +91,48 @@ Deploys are made by hand: `npm run deploy` builds the Worker and runs `wrangler 
 - `.github/workflows/ci.yml` tests every push to `main` and every pull request, builds the Worker and checks the
   bundle with `wrangler deploy --dry-run`. It never deploys, so pushing never changes the live site.
 - Secrets live on Cloudflare only; every deploy keeps them. The code reads `NVIDIA_API_KEY`, `NVIDIA_FACE_KEY`,
-  `NVIDIA_TALK_KEY`, `GROQ_API_KEY` (last-resort web search), `LANGSEARCH_API_KEY` and `TAVILY_API_KEY`.
+  `NVIDIA_TALK_KEY`, `GROQ_API_KEY` (last-resort web search), `LANGSEARCH_API_KEY`, `TAVILY_API_KEY` and
+  `TURNSTILE_SECRET_KEY` (the bot check, below). `wrangler.jsonc` lists them under `secrets.required`, so a deploy
+  stops with an error if one is missing. Set or rotate one with `npx wrangler secret put <NAME> --name assistant-api`
+  (it asks for the value; never put it in a file, a commit or a log). That command deploys a new version straight
+  away.
   `GEMINI_API_KEY` and `OPENROUTER_API_KEY` are also set on the live Worker but nothing reads them, and neither do
   the four `GROQ_*`/`OPENROUTER_*` variables in `wrangler.jsonc`.
 - Preview links (Version URLs) are off on purpose (`"preview_urls": false` in `wrangler.jsonc`).
 - To undo a bad deploy, put the previous version back: `npx wrangler rollback` (or choose a version in the
   Cloudflare dashboard, Workers & Pages > assistant-api > Deployments). Then revert the commit on `main`, so the next
   deploy doesn't bring it back.
+
+## Bot check (Turnstile)
+
+The six AI endpoints (`/api/chat`, `/api/followups`, `/api/wisp/talk`, `/api/wisp/face`, `/api/chess/face`,
+`/api/chess/talk`) spend the owner's NVIDIA, Groq, Tavily and LangSearch keys and need no account. The origin check
+only stops other websites' pages, and `CHAT_LIMITER` counts per IP, so Cloudflare Turnstile checks that a real
+browser is asking:
+
+1. Before its first AI request, the page (`aiFetch()` in `src/page/js/turnstile.js`) asks `GET /api/session` whether
+   it has a session. If not, it loads Turnstile's script from `https://challenges.cloudflare.com` and runs one
+   challenge. The "Wind AI features" widget is in Managed mode with appearance "interaction-only": most visitors see
+   nothing, and a small panel appears only when Turnstile wants a tick.
+2. The page sends the single-use token to `POST /api/session`. The Worker checks it with Siteverify (the secret, the
+   token and `CF-Connecting-IP`; then `success`, the `hostname` against `TURNSTILE_HOSTNAMES`, and the action
+   `wind-ai`) and sets a signed, HttpOnly, `SameSite=Strict` cookie, `__Host-wind-ai`, that lasts an hour.
+3. Every AI request needs that cookie. The fetch handler checks it before any `CHAT_LIMITER` bucket is counted or any
+   provider is called: without a valid session the answer is `403` with `code: "verification_required"`, and the page
+   runs a new check and sends the request once more. A rejected token gets `403 verification_failed`.
+
+The cookie is an HMAC (keyed from `TURNSTILE_SECRET_KEY`) over its expiry, the hostname and the visitor's network (the
+IPv4 address, or the IPv6 /64), so one solved challenge can't be copied to other networks or forged.
+
+**Fail closed.** If Siteverify can't be reached or reports an error on its side, or `TURNSTILE_SITE_KEY`,
+`TURNSTILE_SECRET_KEY` or `TURNSTILE_HOSTNAMES` is missing, no session is issued and the AI endpoints answer
+`503 verification_unavailable`, logged at error level (the "Worker errors (logged)" monitor sees it). The page,
+chess against Stockfish and `/api/health` keep working.
+
+The sitekey and hostname are public and live in `wrangler.jsonc`; the widget allows only
+`assistant-api.assistant-service.workers.dev`. The page CSP allows `https://challenges.cloudflare.com` in
+`script-src` and `frame-src`, and the service worker never handles `/api/` or other sites. For local runs,
+`.dev.vars.example` has Cloudflare's public test keys, which always pass on any hostname.
 
 ## Licence
 

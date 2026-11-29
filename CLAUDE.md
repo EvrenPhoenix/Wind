@@ -20,7 +20,13 @@ which is why the page is one HTML file with everything inlined.
 ## Rules
 
 - **Secrets** (API keys) live only on Cloudflare. Never put them in the repository, in `wrangler.jsonc` or in logs.
-  Deploys keep them.
+  Deploys keep them. `secrets.required` in `wrangler.jsonc` lists every one, so a deploy fails if one is missing;
+  update that list when a secret is added or removed.
+- **Turnstile guards every AI endpoint.** A new endpoint that calls a provider must go in `AI_PATHS`
+  (`src/worker/turnstile.js`), and the page must call it with `aiFetch()`, not `fetch()`. Keep the session check
+  before `CHAT_LIMITER` and any provider call, keep failing closed when Siteverify is down, and never log the token,
+  `TURNSTILE_SECRET_KEY` or an IP address. The sitekey and `TURNSTILE_HOSTNAMES` (public) live in `wrangler.jsonc`;
+  the widget is "Wind AI features" in the Cloudflare dashboard (Application security > Turnstile).
 - **No preview versions.** Preview links are off (`"preview_urls": false`). Don't run `wrangler versions upload`
   or turn preview links back on unless the owner asks.
 - **`wrangler.jsonc` is the live configuration.** Its bindings, variables, compatibility date and observability
