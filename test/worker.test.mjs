@@ -217,6 +217,20 @@ test("API requests without an Origin header are refused, except GET and HEAD", a
   assert.equal((await get(keyed, "/api/session")).status, 200, "GET needs no Origin");
 });
 
+test("a page address that doesn't exist gets an HTML 404 page with the page's security headers", async () => {
+  for (const p of ["/nope", "/chess/v2/zz.svg", "/chess/engine/19.0.1/nothing.js"]) {
+    const r = await get(bare, p);
+    assert.equal(r.status, 404, p);
+    assert.match(r.headers.get("content-type"), /^text\/html/);
+    assert.ok(r.headers.get("content-security-policy"), "it has the page's CSP");
+    assert.equal(r.headers.get("strict-transport-security"), "max-age=31536000; includeSubDomains");
+    const html = await r.text();
+    assert.match(html, /Page not found/);
+    assert.match(html, /<a href="\/">/, "it links home");
+    assert.ok(!html.toLowerCase().includes("<script"), "no script");
+  }
+});
+
 test("unknown paths: 404 outside /api/; under /api/ they need a session first, then 404", async () => {
   assert.equal((await get(bare, "/nope")).status, 404);
   const closed = await get(bare, "/api/nope", { headers: { "CF-Connecting-IP": IP } });
