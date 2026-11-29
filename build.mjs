@@ -75,10 +75,15 @@ function embedValue(e) {
   }
 }
 
-export function build() {
+// The Worker's modules, put together in memory (nothing is written): { "worker.js": Buffer, "<engine>.bin": Buffer }.
+export function assemble() {
   let code = WORKER_PARTS.map((f) => read(f)).join("");
   for (const e of EMBEDS) code = put(code, `__embed("${e.name}")`, JSON.stringify(embedValue(e)), "worker");
-  const files = { [MAIN_MODULE]: Buffer.from(code, "utf8"), [DATA_MODULE.name]: read(DATA_MODULE.file, null) };
+  return { [MAIN_MODULE]: Buffer.from(code, "utf8"), [DATA_MODULE.name]: read(DATA_MODULE.file, null) };
+}
+
+export function build() {
+  const files = assemble();
   // Start from an empty dist/: wrangler.jsonc uploads every module-like file in it (base_dir "dist",
   // find_additional_modules), so anything left over from an earlier run would be deployed too.
   fs.rmSync(DIST, { recursive: true, force: true });
