@@ -20,7 +20,10 @@
     "enabled": true,
     "head_sampling_rate": 1,
     "logs": { "enabled": true, "head_sampling_rate": 1, "persist": true, "invocation_logs": true },
-    "traces": { "enabled": true, "persist": true, "head_sampling_rate": 0.05 }
+    "traces": { "enabled": true, "persist": true, "head_sampling_rate": 0.05 },
+    // Workers Issues groups the Worker's errors. The "Worker failures (Workers Issues)" notification only fires when
+    // this is on.
+    "issues": { "enabled": true }
   },
   // The secrets the code reads (see README > Deploying). A deploy fails if one of them is missing on the Worker.
   // TURNSTILE_SECRET_KEY is the secret of the "Wind AI features" Turnstile widget (src/worker/turnstile.js).
