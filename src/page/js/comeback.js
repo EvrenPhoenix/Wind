@@ -9,7 +9,7 @@ async function getFollowups(c, a, q) {
   if (!q || FUP_CACHE.has(a)) return; FUP_CACHE.add(a);
   try {
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 9000);
-    const r = await fetch("/api/followups", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q, a: String(a.content || "").slice(0, 1800) }), signal: ctl.signal });
+    const r = await aiFetch("/api/followups", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q, a: String(a.content || "").slice(0, 1800) }), signal: ctl.signal });
     clearTimeout(t); if (!r.ok) return;
     const j = await r.json(); if (!j || !Array.isArray(j.items) || !j.items.length) return;
     a.followups = j.items.filter(x => typeof x === "string").slice(0, 3); save(); syncFollowups();

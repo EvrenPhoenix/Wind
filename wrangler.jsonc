@@ -22,7 +22,19 @@
     "logs": { "enabled": true, "head_sampling_rate": 1, "persist": true, "invocation_logs": true },
     "traces": { "enabled": true, "persist": true, "head_sampling_rate": 0.05 }
   },
+  // The secrets the code reads (see README > Deploying). A deploy fails if one of them is missing on the Worker.
+  // TURNSTILE_SECRET_KEY is the secret of the "Wind AI features" Turnstile widget (src/worker/turnstile.js).
+  "secrets": {
+    "required": [
+      "NVIDIA_API_KEY", "NVIDIA_FACE_KEY", "NVIDIA_TALK_KEY", "GROQ_API_KEY", "LANGSEARCH_API_KEY", "TAVILY_API_KEY",
+      "TURNSTILE_SECRET_KEY"
+    ]
+  },
   "vars": {
+    // Turnstile bot check for the AI endpoints. The sitekey is public: the "Wind AI features" widget (Managed mode,
+    // allowed only on this hostname). Siteverify results must name one of TURNSTILE_HOSTNAMES.
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGYKLXAARVYlYGAm",
+    "TURNSTILE_HOSTNAMES": "assistant-api.assistant-service.workers.dev",
     "GROQ_MODEL": "openai/gpt-oss-120b",
     "GROQ_VISION_MODEL": "qwen/qwen3.8-27b",
     "OPENROUTER_MODEL": "google/gemma-4-31b-it:free,nvidia/nemotron-3.5-super-vl:free,openrouter/free",

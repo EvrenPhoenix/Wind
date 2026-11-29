@@ -225,7 +225,7 @@ function botBody(ev) {
 }
 async function botPost(path, body, ms) {
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
-  try { const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal }); return r.ok ? await r.json() : null; }
+  try { const r = await aiFetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal }); return r.ok ? await r.json() : null; }
   catch (e) { return null; } finally { clearTimeout(t); }
 }
 // the face (NVIDIA): reads the moment and picks the expression for it, and the mood that lasts until the next one.

@@ -543,6 +543,10 @@ svg{flex-shrink:0}
 .toasts{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;width:max-content;max-width:calc(100vw - 24px)}
 .toast{display:flex;align-items:center;gap:12px;min-height:40px;padding:8px 16px;border-radius:13px;background:var(--raised);color:var(--text);border:1px solid var(--line2);box-shadow:var(--shadow-m);font-size:13.5px;font-weight:550;pointer-events:auto;animation:toastIn .3s var(--glide) both;max-width:100%}
 .toast.out{animation:toastOut .2s ease forwards}
+/* Turnstile bot check (js/turnstile.js): hidden, not removed, while the check runs; shown only when Turnstile wants a tick */
+.tsbox{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:70;visibility:hidden;max-width:calc(100vw - 24px);padding:12px;border-radius:16px;background:var(--raised);color:var(--text);border:1px solid var(--line2);box-shadow:var(--shadow-m)}
+.tsbox.show{visibility:visible}
+.tsbox p{margin:0 0 8px;font-size:13.5px;font-weight:550;color:var(--muted)}
 .toast button{height:28px;padding:0 10px;margin-right:-8px;border-radius:8px;font-size:13px;font-weight:650;color:var(--accent)}
 .toast button:hover{background:var(--accent-soft)}
 .dialog{border:1px solid var(--line2);border-radius:20px;background:var(--raised);color:var(--text);padding:0;width:min(460px,calc(100vw - 32px));max-height:min(640px,calc(100dvh - 32px));box-shadow:var(--shadow-l);overflow:hidden}

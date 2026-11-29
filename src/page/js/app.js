@@ -1014,7 +1014,7 @@ async function sendMessage(text, file, imgs, keep) {
   if (imgs.length) payload.images = imgs.map(x => ({ mime: x.mime, data: x.data }));
   if (hist.length) payload.history = hist;
   try {
-    const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: controller.signal });
+    const response = await aiFetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: controller.signal });
     if (!response.ok) {
       let data = {}; try { data = await response.json(); } catch (e) {}
       if (data.code === "busy") throw Object.assign(new Error("**Slow down a little.** " + (typeof data.error === "string" && data.error.length < 200 ? data.error.replace(/[*_<>]/g, "") : "Try again in a few seconds.")), { notice: true });

@@ -407,7 +407,7 @@ window.WISP = (function () {
   }
   async function post(path, body, ms) {
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
-    try { const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal }); return r.ok ? await r.json() : null; }
+    try { const r = await aiFetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal }); return r.ok ? await r.json() : null; }
     catch (e) { return null; } finally { clearTimeout(t); }
   }
   // texts arrive one by one, each after a typing pause that fits its length
