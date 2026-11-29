@@ -53,6 +53,8 @@
     // allowed only on this hostname). Siteverify results must name one of TURNSTILE_HOSTNAMES.
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGYKLXAARVYlYGAm",
     "TURNSTILE_HOSTNAMES": "assistant-api.assistant-service.workers.dev"
+    // Not set: ALLOWED_ORIGINS, other sites allowed to call the API (comma-separated origins such as
+    // https://example.com). The API answers only the site itself without it. Englishy reads the same name.
   },
   "ratelimits": [
     { "name": "CHAT_LIMITER", "namespace_id": "62110606", "simple": { "limit": 30, "period": 60 } }
