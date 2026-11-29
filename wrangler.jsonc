@@ -34,15 +34,8 @@
     // Turnstile bot check for the AI endpoints. The sitekey is public: the "Wind AI features" widget (Managed mode,
     // allowed only on this hostname). Siteverify results must name one of TURNSTILE_HOSTNAMES.
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGYKLXAARVYlYGAm",
-    "TURNSTILE_HOSTNAMES": "assistant-api.assistant-service.workers.dev",
-    "GROQ_MODEL": "openai/gpt-oss-120b",
-    "GROQ_VISION_MODEL": "qwen/qwen3.8-27b",
-    "OPENROUTER_MODEL": "google/gemma-4-31b-it:free,nvidia/nemotron-3.5-super-vl:free,openrouter/free",
-    "OPENROUTER_VISION_MODELS": "google/gemma-4-31b-it:free,nvidia/nemotron-3.5-super-vl:free,google/gemma-4-26b-a4b-it:free"
+    "TURNSTILE_HOSTNAMES": "assistant-api.assistant-service.workers.dev"
   },
-  "d1_databases": [
-    { "binding": "DAILY_USAGE", "database_name": "my-creation-daily-limits", "database_id": "acd3100a-05fd-494c-8ce2-3bcb0a3d96d0" }
-  ],
   "ratelimits": [
     { "name": "CHAT_LIMITER", "namespace_id": "62110606", "simple": { "limit": 30, "period": 60 } }
   ]

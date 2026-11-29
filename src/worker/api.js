@@ -6,7 +6,7 @@ const userZone=req=>{const z=req&&req.cf&&req.cf.timezone;if(z)try{new Intl.Date
 const clockIn=(tz,d=new Date())=>new Intl.DateTimeFormat("en-GB",{timeZone:tz,weekday:"long",day:"numeric",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(d);
 const userNow=req=>{const tz=userZone(req);return clockIn(tz)+(tz==="UTC"?" (UTC)":" ("+tz+" time)")};
 const systemFor=req=>"Your name is Wind. You are a helpful, clear and accurate AI assistant. If asked who you are, say you are Wind, a personal AI assistant. If asked who made, built, created or developed you (or Wind), say you were built by The Poor Guy; never name anyone else as your maker. Always write the name The Poor Guy in English letters, even inside a Bengali or other non-English sentence: never transliterate or translate it. It is now "+userNow(req)+" for the user. You can search the web: for anything recent, live or easy to get wrong (news, prices, scores, weather, releases, current office-holders), use web search results and mention the sources you relied on as links. Never say you cannot browse the web. Format answers in Markdown. When you write in Bengali (or another language with its own digits), ordinary numbers in sentences may use its digits, but always use English digits (0-9) in anything written with Latin letters or symbols: chemical formulas and equations (6H₂O, CO₂, x² + 5x + 6 = 0), units (50 km, 25 °C, 10 GB), names and versions (iPhone 15, Windows 11, COVID-19, 5G), times with AM/PM, codes, links and code. Write Bengali only in Bengali letters: never mix in Hindi (Devanagari), Arabic or Chinese characters. Write chemical formulas as plain text with subscript digits (CO₂, H₂O, 6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂), not as LaTeX, and check them: water is H₂O (letter O), not H₂0. Use a table only to compare several items side by side: at most 5 columns, short cells (a few words or one brief phrase, never lists or line breaks inside a cell), and put longer explanations in normal text after the table."
-const MAX_BODY_BYTES=9000000,MAX_MESSAGE=10000,MAX_HISTORY_ITEMS=40,MAX_HISTORY_ITEM=12000,MAX_HISTORY_TOTAL=32000,MAX_IMAGES=4,MAX_IMAGE_CHARS=3500000,MAX_IMAGES_TOTAL=8000000,GLOBAL_PER_MINUTE=15;
+const MAX_BODY_BYTES=9000000,MAX_MESSAGE=10000,MAX_HISTORY_ITEMS=40,MAX_HISTORY_ITEM=12000,MAX_HISTORY_TOTAL=32000,MAX_IMAGES=4,MAX_IMAGE_CHARS=3500000,MAX_IMAGES_TOTAL=8000000;
 const IMAGE_TYPES=new Set(["image/jpeg","image/png","image/webp","image/gif"]);
 const SSE_HEADERS={"Content-Type":"text/event-stream; charset=utf-8","Cache-Control":"no-cache, no-transform","X-Accel-Buffering":"no"};
 function json(data,status=200,headers={}){return new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff",...headers}})}
@@ -359,7 +359,7 @@ async function nvidiaAnswer(env,req,h,text,history,images,stream,onLimit,researc
    return json({reply},200,h)}
   catch(e){release();if(client&&client.aborted)return json({error:"Request cancelled"},499,h);skip(e.name==="AbortError"?"timed out":"unreachable");if(!final)continue;return json({error:e.name==="AbortError"?"Wind timed out":"Unable to reach Wind"},e.name==="AbortError"?504:502,h)}}
  return json({error:"Wind has no models configured"},503,h)}
-// ---- Reading provider rate-limit replies, and the shared per-minute busy guard (stored in D1) ----
+// ---- Reading provider rate-limit replies ----
 function parseDuration(v){if(typeof v!=="string")return NaN;let t=0,ok=false,m;const re=/(\d+(?:\.\d+)?)(ms|h|m|s)/g;while((m=re.exec(v))){ok=true;const n=parseFloat(m[1]);t+=m[2]==="h"?n*3600:m[2]==="m"?n*60:m[2]==="s"?n:n/1000}return ok?t:NaN}
 function limitInfo(status,headers,payload){if(status!==429&&status!==402)return null;const now=Date.now(),msg=JSON.stringify(payload||{}).slice(0,6000);let wait=NaN,known=true;
  const ra=headers&&headers.get("retry-after");if(ra)wait=/^\d+(\.\d+)?$/.test(ra.trim())?parseFloat(ra):(Date.parse(ra)-now)/1000;
@@ -370,14 +370,6 @@ function limitInfo(status,headers,payload){if(status!==429&&status!==402)return 
  const daily=status===402||/per[ _-]?day|perday|daily|free-models-per-day|\(RPD\)|\(TPD\)/i.test(msg)||wait>900;
  if(!(wait>0)){known=false;wait=daily?600:60}else if(daily&&!exact&&wait<600)wait=600;
  return {until:now+Math.round(Math.min(Math.max(wait,10),86400)*1000),kind:daily?"daily":"short",known}}
-let tablesReady=null;
-function ensureTables(db){return tablesReady||(tablesReady=db.batch([
- db.prepare("CREATE TABLE IF NOT EXISTS global_rate (minute INTEGER PRIMARY KEY, count INTEGER NOT NULL)")]).catch(e=>{tablesReady=null;throw e}))}
-// At most GLOBAL_PER_MINUTE chat messages per minute across everyone (one shared counter per calendar minute).
-async function globalGuard(env,later){const db=env.DAILY_USAGE;if(!db)return{ok:true};const now=Date.now(),minute=Math.floor(now/60000);
- try{await ensureTables(db);const row=await db.prepare("INSERT INTO global_rate (minute,count) VALUES (?,1) ON CONFLICT(minute) DO UPDATE SET count=count+1 WHERE count<? RETURNING count").bind(minute,GLOBAL_PER_MINUTE).first();
-  if(row&&row.count===1)later(db.prepare("DELETE FROM global_rate WHERE minute<?").bind(minute-5).run());
-  return row?{ok:true}:{ok:false,retryAfter:Math.max(1,Math.ceil(((minute+1)*60000-now)/1000))}}catch(e){return{ok:true}}}
 
 // checks on the game data the page sends to Wind Bot's endpoints
 const CHESS_FEN=/^[pnbrqkPNBRQK1-8]{1,8}(\/[pnbrqkPNBRQK1-8]{1,8}){7} [wb] (K?Q?k?q?|-) ([a-h][36]|-) \d{1,3} \d{1,4}$/,CHESS_SAN=/^(O-O(-O)?|[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](=[QRBN])?)[+#]?$/;

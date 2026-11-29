@@ -19,13 +19,7 @@ const IP = "203.0.113.7";
 const SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 const AI_PATHS = ["/api/chat", "/api/followups", "/api/wisp/talk", "/api/wisp/face", "/api/chess/face", "/api/chess/talk"];
 
-// Plain settings of the live Worker (secrets are left out on purpose; the Turnstile secret here is a made-up one).
-const VARS = {
-  GROQ_MODEL: "openai/gpt-oss-120b",
-  GROQ_VISION_MODEL: "qwen/qwen3.8-27b",
-  OPENROUTER_MODEL: "google/gemma-4-31b-it:free,nvidia/nemotron-3.5-super-vl:free,openrouter/free",
-  OPENROUTER_VISION_MODELS: "google/gemma-4-31b-it:free,nvidia/nemotron-3.5-super-vl:free,google/gemma-4-26b-a4b-it:free",
-};
+// The Turnstile settings (the secret here is a made-up one; real secrets are never in tests).
 const TURNSTILE = { TURNSTILE_SITE_KEY: "0x4AAAAAAAtest-sitekey", TURNSTILE_SECRET_KEY: "0x4AAAAAAAtest-secret-not-real", TURNSTILE_HOSTNAMES: HOST };
 
 // What Siteverify answers: an object (sent as JSON), a Response, or a function (may throw, like a network failure).
@@ -53,8 +47,7 @@ const worker = (bindings, extra = {}) => new Miniflare({
   ],
   // The live Worker uses 2026-11-06, but miniflare 4.20260730 (workerd 1.20260730) can't run dates after 2026-07-30.
   compatibilityDate: "2026-07-01",
-  d1Databases: ["DAILY_USAGE"],
-  bindings: { ...VARS, ...bindings },
+  bindings,
   outboundService: outbound,
   handleRuntimeStdio(stdout, stderr) {
     stdout.on("data", (d) => { logs += d; });

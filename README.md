@@ -104,8 +104,7 @@ Deploys are made by hand: `npm run deploy` builds the Worker and runs `wrangler 
   stops with an error if one is missing. Set or rotate one with `npx wrangler secret put <NAME> --name assistant-api`
   (it asks for the value; never put it in a file, a commit or a log). That command deploys a new version straight
   away.
-  `GEMINI_API_KEY` and `OPENROUTER_API_KEY` are also set on the live Worker but nothing reads them, and neither do
-  the four `GROQ_*`/`OPENROUTER_*` variables in `wrangler.jsonc`.
+  `GEMINI_API_KEY` and `OPENROUTER_API_KEY` are also set on the live Worker but nothing reads them.
 - Preview links (Version URLs) are off on purpose (`"preview_urls": false` in `wrangler.jsonc`).
 - To undo a bad deploy, put the previous version back: `npx wrangler rollback` (or choose a version in the
   Cloudflare dashboard, Workers & Pages > assistant-api > Deployments). Then revert the commit on `main`, so the next
