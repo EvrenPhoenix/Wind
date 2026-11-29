@@ -98,13 +98,20 @@ Deploys are made by hand: `npm run deploy` builds the Worker and runs `wrangler 
 
 - `.github/workflows/ci.yml` tests every push to `main` and every pull request, builds the Worker and checks the
   bundle with `wrangler deploy --dry-run`. It never deploys, so pushing never changes the live site.
-- Secrets live on Cloudflare only; every deploy keeps them. The code reads `NVIDIA_API_KEY`, `NVIDIA_FACE_KEY`,
-  `NVIDIA_TALK_KEY`, `GROQ_API_KEY` (last-resort web search), `LANGSEARCH_API_KEY`, `TAVILY_API_KEY` and
-  `TURNSTILE_SECRET_KEY` (the bot check, below). `wrangler.jsonc` lists them under `secrets.required`, so a deploy
-  stops with an error if one is missing. Set or rotate one with `npx wrangler secret put <NAME> --name assistant-api`
-  (it asks for the value; never put it in a file, a commit or a log). That command deploys a new version straight
-  away.
-  `GEMINI_API_KEY` and `OPENROUTER_API_KEY` are also set on the live Worker but nothing reads them.
+- Secrets live on Cloudflare only; every deploy keeps them. `wrangler.jsonc` lists them under `secrets.required`, so
+  a deploy stops with an error if one is missing. Set or rotate one with
+  `npx wrangler secret put <NAME> --name assistant-api` (it asks for the value; never put it in a file, a commit or a
+  log). That command deploys a new version straight away. The live Worker has these seven, and no others:
+
+  | Secret | What it is for |
+  | --- | --- |
+  | `NVIDIA_API_KEY` | Wind's chat replies and the web-search planner (NVIDIA), and the fallback for the two keys below when they are rate-limited |
+  | `NVIDIA_FACE_KEY` | The faces of Wind Bot (chess) and Wisp (NVIDIA) |
+  | `NVIDIA_TALK_KEY` | Wind Bot's and Wisp's lines, and the follow-up question chips under a reply (NVIDIA) |
+  | `LANGSEARCH_API_KEY` | Web search, tried first |
+  | `TAVILY_API_KEY` | Web search when LangSearch finds nothing, news it lacks, and High mode |
+  | `GROQ_API_KEY` | Web search as the last resort (a Groq model's built-in browser search) |
+  | `TURNSTILE_SECRET_KEY` | The bot check in front of the AI endpoints (Siteverify and the session cookie; below) |
 - Preview links (Version URLs) are off on purpose (`"preview_urls": false` in `wrangler.jsonc`).
 - To undo a bad deploy, put the previous version back: `npx wrangler rollback` (or choose a version in the
   Cloudflare dashboard, Workers & Pages > assistant-api > Deployments). Then revert the commit on `main`, so the next
