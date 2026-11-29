@@ -6,7 +6,7 @@ import test, { before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { webcrypto as crypto } from "node:crypto";
+import { webcrypto as crypto, createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { Miniflare } from "miniflare";
 import { build } from "../build.mjs";
@@ -102,11 +102,32 @@ test("serves the chat page with this origin filled in", async () => {
   assert.equal(again.status, 304);
 });
 
-test("the page's CSP lets Turnstile load, and nothing else new", async () => {
-  const csp = (await get(bare, "/")).headers.get("content-security-policy");
-  assert.match(csp, /script-src 'self' 'unsafe-inline' https:\/\/challenges\.cloudflare\.com;/);
+test("the page's CSP lets Turnstile load, and allows only the page's own inline scripts, by hash", async () => {
+  const r = await get(bare, "/");
+  const csp = r.headers.get("content-security-policy");
+  const scriptSrc = csp.split(";").map((d) => d.trim()).find((d) => d.startsWith("script-src "));
+  assert.ok(!scriptSrc.includes("'unsafe-inline'"), "no 'unsafe-inline' for scripts");
+  assert.match(scriptSrc, /^script-src 'self' ('sha256-[A-Za-z0-9+/]+=*' )+https:\/\/challenges\.cloudflare\.com$/);
+  // The text between each plain <script> and the next </script>; and no other script tag, in any letter case.
+  const html = await r.text(), inline = [];
+  for (let i = html.indexOf("<script>"); i !== -1; i = html.indexOf("<script>", i + 1)) {
+    inline.push(html.slice(i + "<script>".length, html.indexOf("</script>", i)));
+  }
+  assert.equal(inline.length, 3, "the page has three inline scripts");
+  assert.equal(html.toLowerCase().split("<script").length - 1, 3, "and no other script tags");
+  for (const js of inline) {
+    const hash = createHash("sha256").update(js.replace(/\r\n?/g, "\n"), "utf8").digest("base64");
+    assert.ok(scriptSrc.includes(`'sha256-${hash}'`), "each inline script is allowed by its hash");
+  }
   assert.match(csp, /frame-src https:\/\/challenges\.cloudflare\.com;/);
   assert.match(csp, /connect-src 'self';/);
+});
+
+test("the page sends HSTS, Permissions-Policy and Cross-Origin-Opener-Policy, as Englishy does", async () => {
+  const r = await get(bare, "/");
+  assert.equal(r.headers.get("strict-transport-security"), "max-age=31536000; includeSubDomains");
+  assert.equal(r.headers.get("permissions-policy"), "microphone=(self), camera=(), geolocation=(), payment=(), usb=()");
+  assert.equal(r.headers.get("cross-origin-opener-policy"), "same-origin");
 });
 
 test("serves the manifest, icons, font, chess files and service worker", async () => {

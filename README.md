@@ -142,10 +142,11 @@ chess against Stockfish and `/api/health` keep working. There is no bypass flag 
 
 The sitekey and hostname are public and live in `wrangler.jsonc`; the widget allows only
 `assistant-api.assistant-service.workers.dev`. The page CSP allows `https://challenges.cloudflare.com` in
-`script-src` and `frame-src`, and the service worker never handles `/api/` or other sites. For local runs,
-`.dev.vars.example` has Cloudflare's public test keys and `TURNSTILE_HOSTNAMES=example.com`, the hostname their
-Siteverify result names; with the live hostname a test key never passes. `AGENTS.md` holds the rule for people and
-AI agents.
+`script-src` and `frame-src`. The page's own inline scripts are allowed by their SHA-256 hashes, which `build.mjs`
+works out at build time (no `'unsafe-inline'` for scripts), and the service worker never handles `/api/` or other
+sites. For local runs, `.dev.vars.example` has Cloudflare's public test keys and `TURNSTILE_HOSTNAMES=example.com`,
+the hostname their Siteverify result names; with the live hostname a test key never passes. `AGENTS.md` holds the
+rule for people and AI agents.
 
 ## Licence
 
