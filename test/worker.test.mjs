@@ -38,7 +38,7 @@ async function outbound(request) {
 const siteverifyCalls = () => outboundCalls.filter((c) => c.url === SITEVERIFY);
 
 let logs = "";
-let dist, bare, keyed, limited, unset, dummy;
+let dist, bare, keyed, limited, unset, dummy, capped;
 const worker = (bindings, extra = {}) => new Miniflare({
   modulesRoot: dist,
   modules: [
@@ -48,6 +48,8 @@ const worker = (bindings, extra = {}) => new Miniflare({
   // The live Worker uses 2026-11-06, but miniflare 4.20260730 (workerd 1.20260730) can't run dates after 2026-07-30.
   compatibilityDate: "2026-07-01",
   bindings,
+  // The daily caps' counter, as on the live Worker (src/worker/usage.js; SQLite storage).
+  durableObjects: { USAGE: { className: "UsageCap", useSQLite: true } },
   outboundService: outbound,
   handleRuntimeStdio(stdout, stderr) {
     stdout.on("data", (d) => { logs += d; });
@@ -64,9 +66,11 @@ before(async () => {
   limited = worker({ ...TURNSTILE, NVIDIA_API_KEY: "test-key-not-real" }, { ratelimits: { CHAT_LIMITER: { namespace_id: "1", simple: { limit: 2, period: 60 } } } });
   unset = worker({ NVIDIA_API_KEY: "test-key-not-real" });
   dummy = worker({ TURNSTILE_SITE_KEY: "1x00000000000000000000AA", TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA", TURNSTILE_HOSTNAMES: "example.com" });
-  await Promise.all([bare.ready, keyed.ready, limited.ready, unset.ready, dummy.ready]);
+  // A daily cap of 1 per visitor, to show UsageCap counting in the Workers runtime.
+  capped = worker({ ...TURNSTILE, NVIDIA_API_KEY: "test-key-not-real", AI_DAILY_LIMIT_PER_CLIENT: "1" });
+  await Promise.all([bare.ready, keyed.ready, limited.ready, unset.ready, dummy.ready, capped.ready]);
 });
-after(async () => { await Promise.all([bare, keyed, limited, unset, dummy].map((mf) => mf?.dispose())); });
+after(async () => { await Promise.all([bare, keyed, limited, unset, dummy, capped].map((mf) => mf?.dispose())); });
 beforeEach(() => { verify = { success: true, hostname: HOST }; outboundCalls.length = 0; });
 
 const get = (mf, p, init) => mf.dispatchFetch(ORIGIN + p, init);
@@ -280,6 +284,16 @@ test("refused requests don't use up the visitor's CHAT_LIMITER bucket", async ()
   }
   const third = await postJson(limited, "/api/followups", { q: "hi", a: "hello" }, { Cookie: cookie, "CF-Connecting-IP": ip });
   assert.equal(third.status, 429, "the limit itself still applies");
+});
+
+test("the daily cap is counted by the UsageCap Durable Object in the Workers runtime", async () => {
+  const ip = "198.51.100.90", cookie = await session(capped, { "CF-Connecting-IP": ip });
+  const first = await postJson(capped, "/api/followups", { q: "hi", a: "hello" }, { Cookie: cookie, "CF-Connecting-IP": ip });
+  assert.notEqual(first.status, 429, "the first request is within the cap of 1");
+  const second = await postJson(capped, "/api/followups", { q: "hi", a: "hello" }, { Cookie: cookie, "CF-Connecting-IP": ip });
+  assert.equal(second.status, 429, "the second is over it");
+  assert.equal((await second.json()).code, "daily_limit");
+  assert.ok(Number(second.headers.get("retry-after")) > 0, "Retry-After until midnight UTC");
 });
 
 test("a passing token starts an hour-long session in a locked-down cookie", async () => {

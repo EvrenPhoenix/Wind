@@ -7,7 +7,8 @@
 //
 // How the pieces fit together:
 // - The Worker's code is src/worker/shell.js (serves the page and its files), then src/worker/turnstile.js (the bot
-//   check in front of the AI endpoints), then src/worker/api.js (the API).
+//   check in front of the AI endpoints), then src/worker/usage.js (the daily caps and their Durable Object, UsageCap,
+//   which the module exports), then src/worker/api.js (the API).
 // - Large values appear in that code as __embed("NAME"). Each is replaced by its value from EMBEDS, as a JSON literal.
 // - The page, src/page/index.html, marks where its stylesheet and scripts go with /*@embed NAME*/. Its main script
 //   ("app") is page/js/_begin.js, the APP_MODULES in order, then page/js/_end.js: one function around all of them.
@@ -21,7 +22,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(HERE, "src");
 const DIST = path.join(HERE, "dist");
 
-const WORKER_PARTS = ["worker/shell.js", "worker/turnstile.js", "worker/api.js"];
+const WORKER_PARTS = ["worker/shell.js", "worker/turnstile.js", "worker/usage.js", "worker/api.js"];
 const EMBEDS = [
   { name: "PAGE_HTML", kind: "page" },
   { name: "ICONS", kind: "files", dir: "icons" },

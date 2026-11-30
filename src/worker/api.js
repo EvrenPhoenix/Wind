@@ -500,7 +500,7 @@ async function botFace(req,env,h){
  const keys=[env.NVIDIA_FACE_KEY,env.NVIDIA_API_KEY].filter(Boolean);if(!keys.length)return json({error:"not set up"},503,h);
  if(await botLimited(env,req,"face"))return json({error:"busy"},429,h);
  let b;try{b=await read(req)}catch(e){return json({error:"Invalid JSON body"},400,h)}
- const x=botInput(b);if(!x)return json({error:"Invalid game data"},400,h);
+ const x=botInput(b);if(!x)return json({error:"Invalid game data"},400,h);{const cap=await dailyCap(env,req,h);if(cap)return cap}
  const allowed=botAllowed(x),ask=botFaceAsk(x,allowed),said=x.event==="chat"?(x.chat.filter(m=>m.who==="you").pop()||{}).text||"":"";
  const out=p=>p?json({mood:p.now,then:p.then},200,h):json({error:"no face"},502,h);
  if(/[\u0980-\u09FF]/.test(said)){   // Bengali: both at once; Gemma's pick if it comes within 2.5 s, else the first one
@@ -557,7 +557,7 @@ async function botTalk(req,env,h){
  if(!(env.NVIDIA_TALK_KEY||env.NVIDIA_API_KEY))return json({error:"not set up"},503,h);
  if(await botLimited(env,req,"talk"))return json({error:"busy"},429,h);
  let b;try{b=await read(req)}catch(e){return json({error:"Invalid JSON body"},400,h)}
- const x=botInput(b);if(!x)return json({error:"Invalid game data"},400,h);
+ const x=botInput(b);if(!x)return json({error:"Invalid game data"},400,h);{const cap=await dailyCap(env,req,h);if(cap)return cap}
  const talk=x.chat.map(m=>(m.who==="you"?"Human: ":"Wind: ")+m.text).join("\n");
  const user=botBrief(x,true)+(talk?"\n\nThe chat so far:\n"+talk:"")+"\n\n"+(x.event==="chat"?"Reply to the human's last message.":"Say one line to the human about what just happened.");
  return botTalkNvidia(env,h,user,/[\u0980-\u09FF]/.test((x.chat.filter(m=>m.who==="you").pop()||{}).text||""))}
@@ -673,7 +673,7 @@ async function wispTalkApi(req,env,h){
  const keys=[env.NVIDIA_TALK_KEY,env.NVIDIA_API_KEY].filter(Boolean);if(!keys.length)return json({error:"not set up"},503,h);
  if(await botLimited(env,req,"wisp"))return json({error:"busy"},429,h);
  let b;try{b=await read(req)}catch(e){return json({error:"Invalid JSON body"},400,h)}
- const x=wispInput(b);if(!x)return json({error:"Message must be 1–500 characters"},400,h);
+ const x=wispInput(b);if(!x)return json({error:"Message must be 1–500 characters"},400,h);{const cap=await dailyCap(env,req,h);if(cap)return cap}
  const messages=[{role:"system",content:WISP_TALK_SYS},{role:"user",content:wispTalk(x)}],opt={temperature:.85,top_p:.95,max_tokens:220};
  const list=modelList(x.bn?(env.WISP_TALK_MODELS_BN||WISP_TALK_MODELS_BN):(env.WISP_TALK_MODELS||WISP_TALK_MODELS)),end=Date.now()+12000;
  for(const[i,model]of list.entries()){const left=end-Date.now();if(left<800)break;const t=wispTexts(await wispCall(env,keys,model,messages,opt,i<list.length-1?Math.min(left,7000):left,"talk"),x.bn);if(!t.length)continue;const norm=v=>v.toLowerCase().replace(/[^\p{L}\p{N} ]/gu,"").replace(/\s+/g," ").trim(),said=new Set(x.history.filter(m=>m.who==="wisp").map(m=>norm(m.text))),fresh=t.filter(l=>!said.has(norm(l)));let out=fresh.length?fresh:t;{const seen=new Set();out=out.map(l=>(l.match(/[^.!?।]+[.!?।]*\s*/gu)||[l]).filter(p=>{const k=p.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu,"");if(k.length>4&&seen.has(k))return false;if(k)seen.add(k);return true}).join("").trim()).filter(Boolean)}const nm=x.name&&x.history.filter(m=>m.who==="wisp").slice(-2).some(m=>m.text.toLowerCase().includes(x.name.toLowerCase()));if(nm){const e=x.name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");out=out.map(l=>l.replace(new RegExp("^"+e+"[,!]?\\s+","i"),"").replace(new RegExp(",?\\s+"+e+"(?=[\\s!?.,…]*(?:\\p{Extended_Pictographic}[\\s\\uFE0F]*)?$)","iu"),"").replace(new RegExp(",\\s+"+e+",","i"),",")).map(l=>l.trim()).filter(Boolean)}return json({replies:out.length?out:t},200,h)}
@@ -682,7 +682,7 @@ async function wispFaceApi(req,env,h){
  const keys=[env.NVIDIA_FACE_KEY,env.NVIDIA_API_KEY].filter(Boolean);if(!keys.length)return json({error:"not set up"},503,h);
  if(await botLimited(env,req,"wface"))return json({error:"busy"},429,h);
  let b;try{b=await read(req)}catch(e){return json({error:"Invalid JSON body"},400,h)}
- const x=wispInput(b);if(!x||(x.phase==="reply"&&!x.replies.length))return json({error:"Invalid data"},400,h);
+ const x=wispInput(b);if(!x||(x.phase==="reply"&&!x.replies.length))return json({error:"Invalid data"},400,h);{const cap=await dailyCap(env,req,h);if(cap)return cap}
  const messages=[{role:"user",content:wispFaceAsk(x)}],opt={temperature:.2,max_tokens:x.phase==="react"?40:160};
  const pick=v=>{const m=String(v||"").toLowerCase().trim();return WISP_KEYS.includes(m)?m:null};
  const list=modelList(x.bn?(env.WISP_FACE_MODELS_BN||WISP_FACE_MODELS_BN):(env.WISP_FACE_MODELS||WISP_FACE_MODELS)),end=Date.now()+(x.phase==="react"?3500:5000);
@@ -707,7 +707,7 @@ async function followupsApi(req,env,h){
  const keys=[env.NVIDIA_TALK_KEY,env.NVIDIA_API_KEY].filter(Boolean);if(!keys.length)return json({error:"not set up"},503,h);
  if(await botLimited(env,req,"fup"))return json({error:"busy"},429,h);
  let b;try{b=await read(req)}catch(e){return json({error:"Invalid JSON body"},400,h)}
- const q=wispClean(b?.q).slice(0,600),a=wispClean(b?.a).slice(0,1800);if(!q||!a)return json({error:"Invalid data"},400,h);
+ const q=wispClean(b?.q).slice(0,600),a=wispClean(b?.a).slice(0,1800);if(!q||!a)return json({error:"Invalid data"},400,h);{const cap=await dailyCap(env,req,h);if(cap)return cap}
  const bn=/[ঀ-৿]/.test(q);
  const ask="Someone asked an AI assistant a question. Here is the question and the start of the answer.\n\nQuestion: \""+q+"\"\nAnswer: \""+a+"\"\n\n"+
   "Suggest exactly 3 short follow-up questions this person would most likely want to ask next: one to go deeper, one to get something practical or concrete, one to explore a related idea. "+
@@ -753,6 +753,6 @@ export default{async fetch(req,env,ctx){const later=p=>{try{if(ctx&&ctx.waitUnti
  if(typeof message!=="string"||!message.trim()||message.length>MAX_MESSAGE)return json({error:"Message must be 1–10,000 characters"},400,h);
  const history=readHistory(b?.history);if(history===null)return json({error:"Invalid conversation history"},400,h);
  const images=readImages(b?.images);if(images===null)return json({error:"Images must be up to 4 JPEG, PNG, WebP or GIF pictures"},400,h);
- if(await botLimited(env,req,"chat"))return json({error:"Whoa, that's a lot of messages! Take a breath and try again in a few seconds.",code:"busy",retryAfter:15},429,{...h,"Retry-After":"15"});
+ if(await botLimited(env,req,"chat"))return json({error:"Whoa, that's a lot of messages! Take a breath and try again in a few seconds.",code:"busy",retryAfter:15},429,{...h,"Retry-After":"15"});{const cap=await dailyCap(env,req,h);if(cap)return cap}
  const onLimit=async info=>json({error:info&&info.kind==="daily"?"Wind has reached its daily usage limit. Please try again later.":"Wind hit its usage limit. Please try again in a moment."},429,h);
  return askNvidia(env,req,h,message.trim(),history,images,b?.stream===true,onLimit,later,b?.mode==="high"?"high":"instant",b?.ui>=2)}};
