@@ -12,8 +12,8 @@ but never deploys. Treat a deploy as a release. Push only changes the owner aske
 
 ## Commands
 
-- `npm test`: Worker tests (Miniflare), the Turnstile guard test, the agent-rules drift check and the reply
-  renderer's golden tests. Nothing calls an AI provider. CI also sets `TURNSTILE_LIVE_SITEVERIFY=1`, which adds a
+- `npm test`: Worker tests (Miniflare), the Turnstile guard test, the daily-cap tests, the agent-rules drift check
+  and the reply renderer's golden tests. Nothing calls an AI provider. CI also sets `TURNSTILE_LIVE_SITEVERIFY=1`, which adds a
   check against the real Siteverify with Cloudflare's public test keys.
 - `npm run build`: builds `src/` into `dist/` (the Worker, with the page and its files inside).
 - `npm run deploy`: builds and deploys by hand (Wrangler uses `CLOUDFLARE_API_TOKEN` from the environment or a

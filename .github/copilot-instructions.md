@@ -31,5 +31,8 @@ goes through the one shared Turnstile check. If a change can't follow this rule,
   that reaches a provider; add new ones there. The guard test runs in `npm test` and in the CI job `test`, and must
   pass.
 - **Never weaken the guard test or this rule to make CI pass.** Fix the code, or stop and ask the owner.
-- **Pair it with rate limits.** Keep `CHAT_LIMITER` in front of every provider call as well.
+- **Pair it with rate limits and daily caps.** Keep `CHAT_LIMITER` and the daily per-client and global caps
+  (`AI_DAILY_LIMIT_PER_CLIENT`, `AI_DAILY_GLOBAL_LIMIT`, counted by the `UsageCap` Durable Object in
+  `src/worker/usage.js`; every AI endpoint calls `dailyCap`) in front of every provider call. The caps fail closed:
+  if the counter can't be reached, the request is refused.
 <!-- END shared-rule:paid-ai-turnstile -->

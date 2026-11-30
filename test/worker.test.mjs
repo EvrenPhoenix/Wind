@@ -6,7 +6,7 @@ import test, { before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { webcrypto as crypto } from "node:crypto";
+import { webcrypto as crypto, createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { Miniflare } from "miniflare";
 import { build } from "../build.mjs";
@@ -14,18 +14,12 @@ import { build } from "../build.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(HERE, "..", "src");
 const HOST = "wind.test";
-const ORIGIN = `http://${HOST}`;
+const ORIGIN = `https://${HOST}`;
 const IP = "203.0.113.7";
 const SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 const AI_PATHS = ["/api/chat", "/api/followups", "/api/wisp/talk", "/api/wisp/face", "/api/chess/face", "/api/chess/talk"];
 
-// Plain settings of the live Worker (secrets are left out on purpose; the Turnstile secret here is a made-up one).
-const VARS = {
-  GROQ_MODEL: "openai/gpt-oss-120b",
-  GROQ_VISION_MODEL: "qwen/qwen3.8-27b",
-  OPENROUTER_MODEL: "google/gemma-4-31b-it:free,nvidia/nemotron-3.5-super-vl:free,openrouter/free",
-  OPENROUTER_VISION_MODELS: "google/gemma-4-31b-it:free,nvidia/nemotron-3.5-super-vl:free,google/gemma-4-26b-a4b-it:free",
-};
+// The Turnstile settings (the secret here is a made-up one; real secrets are never in tests).
 const TURNSTILE = { TURNSTILE_SITE_KEY: "0x4AAAAAAAtest-sitekey", TURNSTILE_SECRET_KEY: "0x4AAAAAAAtest-secret-not-real", TURNSTILE_HOSTNAMES: HOST };
 
 // What Siteverify answers: an object (sent as JSON), a Response, or a function (may throw, like a network failure).
@@ -44,7 +38,7 @@ async function outbound(request) {
 const siteverifyCalls = () => outboundCalls.filter((c) => c.url === SITEVERIFY);
 
 let logs = "";
-let dist, bare, keyed, limited, unset, dummy;
+let dist, bare, keyed, limited, unset, dummy, capped;
 const worker = (bindings, extra = {}) => new Miniflare({
   modulesRoot: dist,
   modules: [
@@ -53,8 +47,9 @@ const worker = (bindings, extra = {}) => new Miniflare({
   ],
   // The live Worker uses 2026-11-06, but miniflare 4.20260730 (workerd 1.20260730) can't run dates after 2026-07-30.
   compatibilityDate: "2026-07-01",
-  d1Databases: ["DAILY_USAGE"],
-  bindings: { ...VARS, ...bindings },
+  bindings,
+  // The daily caps' counter, as on the live Worker (src/worker/usage.js; SQLite storage).
+  durableObjects: { USAGE: { className: "UsageCap", useSQLite: true } },
   outboundService: outbound,
   handleRuntimeStdio(stdout, stderr) {
     stdout.on("data", (d) => { logs += d; });
@@ -71,9 +66,11 @@ before(async () => {
   limited = worker({ ...TURNSTILE, NVIDIA_API_KEY: "test-key-not-real" }, { ratelimits: { CHAT_LIMITER: { namespace_id: "1", simple: { limit: 2, period: 60 } } } });
   unset = worker({ NVIDIA_API_KEY: "test-key-not-real" });
   dummy = worker({ TURNSTILE_SITE_KEY: "1x00000000000000000000AA", TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA", TURNSTILE_HOSTNAMES: "example.com" });
-  await Promise.all([bare.ready, keyed.ready, limited.ready, unset.ready, dummy.ready]);
+  // A daily cap of 1 per visitor, to show UsageCap counting in the Workers runtime.
+  capped = worker({ ...TURNSTILE, NVIDIA_API_KEY: "test-key-not-real", AI_DAILY_LIMIT_PER_CLIENT: "1" });
+  await Promise.all([bare.ready, keyed.ready, limited.ready, unset.ready, dummy.ready, capped.ready]);
 });
-after(async () => { await Promise.all([bare, keyed, limited, unset, dummy].map((mf) => mf?.dispose())); });
+after(async () => { await Promise.all([bare, keyed, limited, unset, dummy, capped].map((mf) => mf?.dispose())); });
 beforeEach(() => { verify = { success: true, hostname: HOST }; outboundCalls.length = 0; });
 
 const get = (mf, p, init) => mf.dispatchFetch(ORIGIN + p, init);
@@ -109,11 +106,46 @@ test("serves the chat page with this origin filled in", async () => {
   assert.equal(again.status, 304);
 });
 
-test("the page's CSP lets Turnstile load, and nothing else new", async () => {
-  const csp = (await get(bare, "/")).headers.get("content-security-policy");
-  assert.match(csp, /script-src 'self' 'unsafe-inline' https:\/\/challenges\.cloudflare\.com;/);
+test("the page's CSP lets Turnstile load, and allows only the page's own inline scripts, by hash", async () => {
+  const r = await get(bare, "/");
+  const csp = r.headers.get("content-security-policy");
+  const scriptSrc = csp.split(";").map((d) => d.trim()).find((d) => d.startsWith("script-src "));
+  assert.ok(!scriptSrc.includes("'unsafe-inline'"), "no 'unsafe-inline' for scripts");
+  assert.match(scriptSrc, /^script-src 'self' ('sha256-[A-Za-z0-9+/]+=*' )+https:\/\/challenges\.cloudflare\.com$/);
+  // The text between each plain <script> and the next </script>; and no other script tag, in any letter case.
+  const html = await r.text(), inline = [];
+  for (let i = html.indexOf("<script>"); i !== -1; i = html.indexOf("<script>", i + 1)) {
+    inline.push(html.slice(i + "<script>".length, html.indexOf("</script>", i)));
+  }
+  assert.equal(inline.length, 3, "the page has three inline scripts");
+  assert.equal(html.toLowerCase().split("<script").length - 1, 3, "and no other script tags");
+  for (const js of inline) {
+    const hash = createHash("sha256").update(js.replace(/\r\n?/g, "\n"), "utf8").digest("base64");
+    assert.ok(scriptSrc.includes(`'sha256-${hash}'`), "each inline script is allowed by its hash");
+  }
   assert.match(csp, /frame-src https:\/\/challenges\.cloudflare\.com;/);
   assert.match(csp, /connect-src 'self';/);
+});
+
+test("the page sends HSTS, Permissions-Policy and Cross-Origin-Opener-Policy, as Englishy does", async () => {
+  const r = await get(bare, "/");
+  assert.equal(r.headers.get("strict-transport-security"), "max-age=31536000; includeSubDomains");
+  assert.equal(r.headers.get("permissions-policy"), "microphone=(self), camera=(), geolocation=(), payment=(), usb=()");
+  assert.equal(r.headers.get("cross-origin-opener-policy"), "same-origin");
+});
+
+test("the page names its canonical address and describes its social image; robots.txt points to a sitemap", async () => {
+  const html = await (await get(bare, "/")).text();
+  assert.ok(html.includes(`<link rel="canonical" href="${ORIGIN}/">`), "canonical link");
+  assert.match(html, /<meta property="og:image:alt" content="[^"]{20,}">/);
+  assert.match(html, /<meta name="twitter:image:alt" content="[^"]{20,}">/);
+  const robots = await (await get(bare, "/robots.txt")).text();
+  assert.ok(robots.split("\n").includes(`Sitemap: ${ORIGIN}/sitemap.xml`), "Sitemap line");
+  assert.match(robots, /^Disallow: \/api\/$/m);
+  const sitemap = await get(bare, "/sitemap.xml");
+  assert.equal(sitemap.status, 200);
+  assert.match(sitemap.headers.get("content-type"), /^application\/xml/);
+  assert.ok((await sitemap.text()).includes(`<loc>${ORIGIN}/</loc>`), "the page is in the sitemap");
 });
 
 test("serves the manifest, icons, font, chess files and service worker", async () => {
@@ -141,7 +173,7 @@ test("serves the manifest, icons, font, chess files and service worker", async (
 
 test("health is unchanged: it reports whether Wind has its key, and needs no session", async () => {
   assert.deepEqual(await (await get(bare, "/api/health")).json(),
-    { ok: true, service: "my-creation-api", configured: false, providers: { nvidia: false }, active: ["nvidia"], model: "AI assistant" });
+    { ok: true, service: "assistant-api", configured: false, providers: { nvidia: false }, active: ["nvidia"], model: "AI assistant" });
   assert.equal((await (await get(keyed, "/api/health")).json()).configured, true);
 });
 
@@ -174,6 +206,42 @@ test("other sites can't call the API", async () => {
     const r = await postJson(keyed, p, { message: "hi" }, { Origin: "https://evil.example" });
     assert.equal(r.status, 403, p);
     assert.equal((await r.json()).error, "Origin not allowed");
+  }
+});
+
+test("API requests without an Origin header are refused, except GET and HEAD", async () => {
+  outboundCalls.length = 0;
+  for (const p of ["/api/chat", "/api/session", "/api/followups", "/api/wisp/talk"]) {
+    const r = await get(keyed, p, { method: "POST", headers: { "Content-Type": "application/json", "CF-Connecting-IP": IP }, body: JSON.stringify({ message: "hi", token: "t" }) });
+    assert.equal(r.status, 403, p);
+    assert.equal((await r.json()).error, "Origin not allowed");
+  }
+  assert.equal(siteverifyCalls().length, 0, "refused before Siteverify");
+  assert.equal((await get(keyed, "/api/health")).status, 200, "GET needs no Origin");
+  assert.equal((await get(keyed, "/api/session")).status, 200, "GET needs no Origin");
+});
+
+test("plain http:// is sent to the same URL on https:// with 301, pages and API alike", async () => {
+  for (const [p, method] of [["/", "GET"], ["/og.jpg?v=6", "GET"], ["/api/health", "GET"], ["/api/chat", "POST"]]) {
+    const r = await bare.dispatchFetch(`http://${HOST}${p}`, { method, redirect: "manual" });
+    assert.equal(r.status, 301, `${method} ${p}`);
+    assert.equal(r.headers.get("location"), `https://${HOST}${p}`);
+  }
+  // https keeps HSTS, so browsers stay there.
+  assert.equal((await get(bare, "/")).headers.get("strict-transport-security"), "max-age=31536000; includeSubDomains");
+});
+
+test("a page address that doesn't exist gets an HTML 404 page with the page's security headers", async () => {
+  for (const p of ["/nope", "/chess/v2/zz.svg", "/chess/engine/19.0.1/nothing.js"]) {
+    const r = await get(bare, p);
+    assert.equal(r.status, 404, p);
+    assert.match(r.headers.get("content-type"), /^text\/html/);
+    assert.ok(r.headers.get("content-security-policy"), "it has the page's CSP");
+    assert.equal(r.headers.get("strict-transport-security"), "max-age=31536000; includeSubDomains");
+    const html = await r.text();
+    assert.match(html, /Page not found/);
+    assert.match(html, /<a href="\/">/, "it links home");
+    assert.ok(!html.toLowerCase().includes("<script"), "no script");
   }
 });
 
@@ -216,6 +284,16 @@ test("refused requests don't use up the visitor's CHAT_LIMITER bucket", async ()
   }
   const third = await postJson(limited, "/api/followups", { q: "hi", a: "hello" }, { Cookie: cookie, "CF-Connecting-IP": ip });
   assert.equal(third.status, 429, "the limit itself still applies");
+});
+
+test("the daily cap is counted by the UsageCap Durable Object in the Workers runtime", async () => {
+  const ip = "198.51.100.90", cookie = await session(capped, { "CF-Connecting-IP": ip });
+  const first = await postJson(capped, "/api/followups", { q: "hi", a: "hello" }, { Cookie: cookie, "CF-Connecting-IP": ip });
+  assert.notEqual(first.status, 429, "the first request is within the cap of 1");
+  const second = await postJson(capped, "/api/followups", { q: "hi", a: "hello" }, { Cookie: cookie, "CF-Connecting-IP": ip });
+  assert.equal(second.status, 429, "the second is over it");
+  assert.equal((await second.json()).code, "daily_limit");
+  assert.ok(Number(second.headers.get("retry-after")) > 0, "Retry-After until midnight UTC");
 });
 
 test("a passing token starts an hour-long session in a locked-down cookie", async () => {

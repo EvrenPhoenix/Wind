@@ -3,6 +3,15 @@ updates:
   - package-ecosystem: npm
     directory: "/"
     schedule: { interval: weekly }
+    # A Dependabot update that can't pass is skipped here, with the reason, instead of failing every time.
+    # Remove an entry once its reason is gone. (Englishy's dependabot.yml does the same.)
+    ignore:
+      # sharp and undici come only through miniflare (the test tool) and wrangler. package.json pins both with
+      # "overrides" to the patched versions wrangler itself uses, and Dependabot can't change overrides: its security
+      # updates for them failed ("would downgrade miniflare", 28 Nov 2026). They move with the cloudflare group: when
+      # wrangler or miniflare is updated, raise or remove the overrides (CLAUDE.md). Their alerts still show.
+      - dependency-name: sharp
+      - dependency-name: undici
     groups:
       cloudflare: { patterns: ["wrangler", "miniflare"] }
   - package-ecosystem: github-actions

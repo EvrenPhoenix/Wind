@@ -49,7 +49,8 @@ that Wind isn't set up. `npm run dev` runs `wrangler dev` too, and Wrangler buil
 |---|---|
 | `src/worker/shell.js` | Serves the page and its files (icons, manifest, font, chess pieces, Stockfish, Wisp's shading script, service worker). Large embedded files appear as `__embed("NAME")`, and the build fills them in. |
 | `src/worker/turnstile.js` | The bot check in front of the AI endpoints: `/api/session` and the session cookie (see [Bot check](#bot-check-turnstile)). |
-| `src/worker/api.js` | The API: `/api/chat` (NVIDIA models, web research, weather), `/api/followups`, `/api/wisp/*`, `/api/chess/*`, `/api/health`. |
+| `src/worker/usage.js` | The daily caps on the AI endpoints and `UsageCap`, the Durable Object that counts them (see [Daily caps](#daily-caps)). |
+| `src/worker/api.js` | The API: `/api/chat` (NVIDIA models, web research, weather), `/api/followups`, `/api/wisp/*`, `/api/chess/*`, `/api/health`. Its fetch handler first sends plain `http://` requests to `https://` (301; workers.dev has no "Always Use HTTPS" setting). |
 | `src/page/index.html` | The page markup. `/*@embed …*/` marks where the stylesheet and scripts go. |
 | `src/page/styles.css` | All of the page's styles. |
 | `src/page/boot-theme.js`, `boot-sidebar.js` | Two tiny scripts that run before the page draws (theme, sidebar). |
@@ -85,6 +86,9 @@ check against the real Siteverify with Cloudflare's public test keys.
   where workerd can't start. It fails if any `/api/` route can reach a provider without a session, if
   `OPEN_API_ROUTES` stops matching what the fetch handler serves before the check, if an endpoint is dispatched
   outside `/api/`, or if a new AI endpoint is not listed in its `AI_ROUTES`.
+- **Daily caps** (`test/daily-cap.test.mjs`, plain Node): the real `UsageCap` on an in-memory storage. Fails if an AI
+  endpoint isn't capped, counts a refused request, misses a 429 or its `Retry-After`, or lets a request through when
+  the counter can't be reached.
 - **Agent rules** (`test/agent-rules.test.mjs`): fails if `AGENTS.md`, `CLAUDE.md`, the Copilot file or the Gemini
   setting drift apart.
 - **Renderer**: 45 sample replies, each finished and cut at five points mid-stream, plus 11 tricky half-written
@@ -98,18 +102,42 @@ Deploys are made by hand: `npm run deploy` builds the Worker and runs `wrangler 
 
 - `.github/workflows/ci.yml` tests every push to `main` and every pull request, builds the Worker and checks the
   bundle with `wrangler deploy --dry-run`. It never deploys, so pushing never changes the live site.
-- Secrets live on Cloudflare only; every deploy keeps them. The code reads `NVIDIA_API_KEY`, `NVIDIA_FACE_KEY`,
-  `NVIDIA_TALK_KEY`, `GROQ_API_KEY` (last-resort web search), `LANGSEARCH_API_KEY`, `TAVILY_API_KEY` and
-  `TURNSTILE_SECRET_KEY` (the bot check, below). `wrangler.jsonc` lists them under `secrets.required`, so a deploy
-  stops with an error if one is missing. Set or rotate one with `npx wrangler secret put <NAME> --name assistant-api`
-  (it asks for the value; never put it in a file, a commit or a log). That command deploys a new version straight
-  away.
-  `GEMINI_API_KEY` and `OPENROUTER_API_KEY` are also set on the live Worker but nothing reads them, and neither do
-  the four `GROQ_*`/`OPENROUTER_*` variables in `wrangler.jsonc`.
+- Secrets live on Cloudflare only; every deploy keeps them. `wrangler.jsonc` lists them under `secrets.required`, so
+  a deploy stops with an error if one is missing. Set or rotate one with
+  `npx wrangler secret put <NAME> --name assistant-api` (it asks for the value; never put it in a file, a commit or a
+  log). That command deploys a new version straight away. The live Worker has these seven, and no others:
+
+  | Secret | What it is for |
+  | --- | --- |
+  | `NVIDIA_API_KEY` | Wind's chat replies and the web-search planner (NVIDIA), and the fallback for the two keys below when they are rate-limited |
+  | `NVIDIA_FACE_KEY` | The faces of Wind Bot (chess) and Wisp (NVIDIA) |
+  | `NVIDIA_TALK_KEY` | Wind Bot's and Wisp's lines, and the follow-up question chips under a reply (NVIDIA) |
+  | `LANGSEARCH_API_KEY` | Web search, tried first |
+  | `TAVILY_API_KEY` | Web search when LangSearch finds nothing, news it lacks, and High mode |
+  | `GROQ_API_KEY` | Web search as the last resort (a Groq model's built-in browser search) |
+  | `TURNSTILE_SECRET_KEY` | The bot check in front of the AI endpoints (Siteverify and the session cookie; below) |
+- After a deploy, `GET /api/health` answers `{"ok":true,"service":"assistant-api",...}`: the uptime check, the same
+  convention as Englishy's (`{"ok":true,"service":"englishy"}`), plus `configured`, `providers`, `active` and `model`,
+  which older open pages still read.
 - Preview links (Version URLs) are off on purpose (`"preview_urls": false` in `wrangler.jsonc`).
 - To undo a bad deploy, put the previous version back: `npx wrangler rollback` (or choose a version in the
   Cloudflare dashboard, Workers & Pages > assistant-api > Deployments). Then revert the commit on `main`, so the next
   deploy doesn't bring it back.
+
+## Daily caps
+
+`CHAT_LIMITER` only brakes bursts, so the six AI endpoints also have daily caps (`src/worker/usage.js`): at most
+`AI_DAILY_LIMIT_PER_CLIENT` (400) requests a UTC day per visitor network (the IPv4 address, or the IPv6 /64) and
+`AI_DAILY_GLOBAL_LIMIT` (3000) for everyone; both are set in `wrangler.jsonc`. Every request to an AI endpoint counts
+once, after the Turnstile check, its `CHAT_LIMITER` bucket and its own checks. One chat message usually counts 2: the
+reply (`/api/chat`), then its follow-up question chips (`/api/followups`). Wisp and Wind Bot's faces and lines count
+one each. A request over a cap gets `429` with `code: "daily_limit"` and `Retry-After` until midnight UTC, and is not
+counted.
+
+One Durable Object, `UsageCap` (binding `USAGE`, created by the `migrations` entry in `wrangler.jsonc`), keeps the
+counts, so the caps hold across every Cloudflare location. Its SQLite storage is part of the Workers Free plan: past
+the free daily limits a call fails, and nothing is billed. If the counter can't be reached, AI requests are refused
+(`503`, `code: "usage_unavailable"`) and the error is logged as `usage_cap_unavailable`: the caps fail closed.
 
 ## Bot check (Turnstile)
 
@@ -143,10 +171,11 @@ chess against Stockfish and `/api/health` keep working. There is no bypass flag 
 
 The sitekey and hostname are public and live in `wrangler.jsonc`; the widget allows only
 `assistant-api.assistant-service.workers.dev`. The page CSP allows `https://challenges.cloudflare.com` in
-`script-src` and `frame-src`, and the service worker never handles `/api/` or other sites. For local runs,
-`.dev.vars.example` has Cloudflare's public test keys and `TURNSTILE_HOSTNAMES=example.com`, the hostname their
-Siteverify result names; with the live hostname a test key never passes. `AGENTS.md` holds the rule for people and
-AI agents.
+`script-src` and `frame-src`. The page's own inline scripts are allowed by their SHA-256 hashes, which `build.mjs`
+works out at build time (no `'unsafe-inline'` for scripts), and the service worker never handles `/api/` or other
+sites. For local runs, `.dev.vars.example` has Cloudflare's public test keys and `TURNSTILE_HOSTNAMES=example.com`,
+the hostname their Siteverify result names; with the live hostname a test key never passes. `AGENTS.md` holds the
+rule for people and AI agents.
 
 ## Licence
 
