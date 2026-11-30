@@ -38,32 +38,44 @@ async function outbound(request) {
 const siteverifyCalls = () => outboundCalls.filter((c) => c.url === SITEVERIFY);
 
 let logs = "";
-let dist, bare, keyed, limited, unset, dummy, capped;
-const worker = (bindings, extra = {}) => new Miniflare({
-  modulesRoot: dist,
-  modules: [
-    { type: "ESModule", path: path.join(dist, "worker.js") },
-    { type: "Data", path: path.join(dist, "stockfish-19-lite-single.bin") },
-  ],
-  // The live Worker uses 2026-11-06, but miniflare 4.20260730 (workerd 1.20260730) can't run dates after 2026-07-30.
-  compatibilityDate: "2026-07-01",
-  bindings,
-  // The daily caps' counter, as on the live Worker (src/worker/usage.js; SQLite storage).
-  durableObjects: { USAGE: { className: "UsageCap", useSQLite: true } },
-  outboundService: outbound,
-  handleRuntimeStdio(stdout, stderr) {
-    stdout.on("data", (d) => { logs += d; });
-    stderr.on("data", (d) => { logs += d; });
-  },
-  ...extra,
+let dist, modules, bare, keyed, limited, unset, dummy, capped;
+const NAME = "assistant-api";
+// Miniflare 5 (the build stable wrangler 4.169.1 ships with): each Worker is { config, dev }. `config` mirrors the live
+// Worker (its modules, the compatibility date in wrangler.jsonc, and env: the text vars, the USAGE Durable Object and,
+// where a test adds it, CHAT_LIMITER); `dev` holds the test-only outbound fetch.
+const worker = (vars, env = {}) => new Miniflare({
+  enableDevRegistry: false, // a self-contained instance, not shared with other local Miniflare or wrangler processes
+  handleStructuredLogs({ message }) { logs += message + "\n"; },
+  workers: [{
+    config: {
+      name: NAME,
+      compatibilityDate: "2026-11-19",
+      manifest: {
+        mainModule: "worker.js",
+        modulesRoot: dist,
+        modules: {
+          "worker.js": { type: "esm", contents: modules["worker.js"].toString("utf8") },
+          "stockfish-19-lite-single.bin": { type: "data", contents: modules["stockfish-19-lite-single.bin"] },
+        },
+      },
+      env: {
+        ...Object.fromEntries(Object.entries(vars).map(([k, value]) => [k, { type: "text", value }])),
+        // The daily caps' counter, as on the live Worker (src/worker/usage.js; SQLite storage).
+        USAGE: { type: "durable-object", worker: NAME, exportName: "UsageCap" },
+        ...env,
+      },
+      exports: { UsageCap: { type: "durable-object", storage: "sqlite" } },
+    },
+    dev: { outboundService: { type: "fetcher", handler: outbound } },
+  }],
 });
 
 before(async () => {
-  dist = build().dist;
+  ({ dist, files: modules } = build());
   bare = worker({ ...TURNSTILE });
   keyed = worker({ ...TURNSTILE, NVIDIA_API_KEY: "test-key-not-real" });
   // A tiny CHAT_LIMITER (2 a minute per bucket) to show that refused requests are never counted.
-  limited = worker({ ...TURNSTILE, NVIDIA_API_KEY: "test-key-not-real" }, { ratelimits: { CHAT_LIMITER: { namespace_id: "1", simple: { limit: 2, period: 60 } } } });
+  limited = worker({ ...TURNSTILE, NVIDIA_API_KEY: "test-key-not-real" }, { CHAT_LIMITER: { type: "rate-limit", namespace: "1", simple: { limit: 2, period: 60 } } });
   unset = worker({ NVIDIA_API_KEY: "test-key-not-real" });
   dummy = worker({ TURNSTILE_SITE_KEY: "1x00000000000000000000AA", TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA", TURNSTILE_HOSTNAMES: "example.com" });
   // A daily cap of 1 per visitor, to show UsageCap counting in the Workers runtime.

@@ -41,7 +41,7 @@ which is why the page is one HTML file with everything inlined.
 - **Wind Bot** (the chess opponent) must stay exactly as expressive as it is: its face, moods and talk.
 - After changing the reply renderer on purpose, update the golden file
   (`UPDATE_GOLDEN=1 node --test test/renderer.test.mjs`) and review the diff.
-- **`overrides` in package.json** pin patched `undici` and `sharp` for the miniflare 4 test tool. When wrangler or
+- **`overrides` in package.json** pin patched `undici` and `sharp` for the miniflare test tool. When wrangler or
   miniflare is updated, raise or remove them so they match what wrangler itself uses, then run `npm test`.
 
 ## Undoing a bad deploy
