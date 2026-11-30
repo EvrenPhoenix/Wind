@@ -7,7 +7,8 @@
 //
 // How the pieces fit together:
 // - The Worker's code is src/worker/shell.js (serves the page and its files), then src/worker/turnstile.js (the bot
-//   check in front of the AI endpoints), then src/worker/api.js (the API).
+//   check in front of the AI endpoints), then src/worker/usage.js (the daily caps and their Durable Object, UsageCap,
+//   which the module exports), then src/worker/api.js (the API).
 // - Large values appear in that code as __embed("NAME"). Each is replaced by its value from EMBEDS, as a JSON literal.
 // - The page, src/page/index.html, marks where its stylesheet and scripts go with /*@embed NAME*/. Its main script
 //   ("app") is page/js/_begin.js, the APP_MODULES in order, then page/js/_end.js: one function around all of them.
@@ -21,7 +22,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(HERE, "src");
 const DIST = path.join(HERE, "dist");
 
-const WORKER_PARTS = ["worker/shell.js", "worker/turnstile.js", "worker/api.js"];
+const WORKER_PARTS = ["worker/shell.js", "worker/turnstile.js", "worker/usage.js", "worker/api.js"];
 const EMBEDS = [
   { name: "PAGE_HTML", kind: "page" },
   { name: "ICONS", kind: "files", dir: "icons" },
@@ -31,6 +32,7 @@ const EMBEDS = [
   { name: "SF_JS", kind: "text", file: "chess/engine/stockfish-19-lite-single.js" },
   { name: "SF_COPYING", kind: "text", file: "chess/engine/Copying.txt" },
   { name: "WISP_SHADE_JS", kind: "text", file: "wisp-shade.js" },
+  { name: "PAGE_SCRIPT_HASHES", kind: "scriptHashes" },
 ];
 const PAGE_STYLE = "styles.css";
 const PAGE_SCRIPTS = ["boot-theme.js", "boot-sidebar.js", "app"];
@@ -47,21 +49,40 @@ function put(text, marker, value, where) {
   return parts[0] + value + parts[1];
 }
 
+// The page, and the scripts embedded in it (in order).
 function buildPage() {
   let html = read("page/index.html");
   html = put(html, `/*@embed ${PAGE_STYLE}*/`, read("page/" + PAGE_STYLE), "page");
+  const scripts = [];
   for (const name of PAGE_SCRIPTS) {
     const js = name === "app"
       ? ["_begin.js", ...APP_MODULES, "_end.js"].map((f) => read("page/js/" + f)).join("")
       : read("page/" + name);
     html = put(html, `/*@embed ${name}*/`, js, "page");
+    scripts.push(js);
   }
-  return html;
+  return { html, scripts };
+}
+
+// The page's Content-Security-Policy allows its inline scripts by their SHA-256 hashes instead of 'unsafe-inline', so
+// a script injected into the page doesn't run. Browsers hash the script text with its line breaks as LF. The hashes
+// come from the scripts this build embeds, not from parsing the HTML: the page may have no other <script> tag (in any
+// letter case), and each embedded script must sit alone between a plain <script> and </script>. The origin is filled
+// into the page per request, so it must never appear inside a script (that would change the hash).
+export function scriptHashes({ html, scripts }) {
+  const tags = html.toLowerCase().split("<script").length - 1;
+  if (tags !== scripts.length) throw new Error(`page: expected ${scripts.length} <script> tags (the embedded scripts), found ${tags}`);
+  return scripts.map((js) => {
+    if (!html.includes("<script>" + js + "</script>")) throw new Error("page: an embedded script is not alone in a plain <script></script>");
+    if (js.includes("__ORIGIN__")) throw new Error("page: __ORIGIN__ inside an inline script");
+    return "'sha256-" + crypto.createHash("sha256").update(js.replace(/\r\n?/g, "\n"), "utf8").digest("base64") + "'";
+  }).join(" ");
 }
 
 function embedValue(e) {
   switch (e.kind) {
-    case "page": return buildPage();
+    case "page": return buildPage().html;
+    case "scriptHashes": return scriptHashes(buildPage());
     case "text": return read(e.file);
     case "base64": return read(e.file, null).toString("base64");
     case "files": { // a folder whose index.json lists each file's key, name and encoding, in order

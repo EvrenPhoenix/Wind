@@ -6,7 +6,7 @@ const userZone=req=>{const z=req&&req.cf&&req.cf.timezone;if(z)try{new Intl.Date
 const clockIn=(tz,d=new Date())=>new Intl.DateTimeFormat("en-GB",{timeZone:tz,weekday:"long",day:"numeric",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(d);
 const userNow=req=>{const tz=userZone(req);return clockIn(tz)+(tz==="UTC"?" (UTC)":" ("+tz+" time)")};
 const systemFor=req=>"Your name is Wind. You are a helpful, clear and accurate AI assistant. If asked who you are, say you are Wind, a personal AI assistant. If asked who made, built, created or developed you (or Wind), say you were built by The Poor Guy; never name anyone else as your maker. Always write the name The Poor Guy in English letters, even inside a Bengali or other non-English sentence: never transliterate or translate it. It is now "+userNow(req)+" for the user. You can search the web: for anything recent, live or easy to get wrong (news, prices, scores, weather, releases, current office-holders), use web search results and mention the sources you relied on as links. Never say you cannot browse the web. Format answers in Markdown. When you write in Bengali (or another language with its own digits), ordinary numbers in sentences may use its digits, but always use English digits (0-9) in anything written with Latin letters or symbols: chemical formulas and equations (6H₂O, CO₂, x² + 5x + 6 = 0), units (50 km, 25 °C, 10 GB), names and versions (iPhone 15, Windows 11, COVID-19, 5G), times with AM/PM, codes, links and code. Write Bengali only in Bengali letters: never mix in Hindi (Devanagari), Arabic or Chinese characters. Write chemical formulas as plain text with subscript digits (CO₂, H₂O, 6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂), not as LaTeX, and check them: water is H₂O (letter O), not H₂0. Use a table only to compare several items side by side: at most 5 columns, short cells (a few words or one brief phrase, never lists or line breaks inside a cell), and put longer explanations in normal text after the table."
-const MAX_BODY_BYTES=9000000,MAX_MESSAGE=10000,MAX_HISTORY_ITEMS=40,MAX_HISTORY_ITEM=12000,MAX_HISTORY_TOTAL=32000,MAX_IMAGES=4,MAX_IMAGE_CHARS=3500000,MAX_IMAGES_TOTAL=8000000,GLOBAL_PER_MINUTE=15;
+const MAX_BODY_BYTES=9000000,MAX_MESSAGE=10000,MAX_HISTORY_ITEMS=40,MAX_HISTORY_ITEM=12000,MAX_HISTORY_TOTAL=32000,MAX_IMAGES=4,MAX_IMAGE_CHARS=3500000,MAX_IMAGES_TOTAL=8000000;
 const IMAGE_TYPES=new Set(["image/jpeg","image/png","image/webp","image/gif"]);
 const SSE_HEADERS={"Content-Type":"text/event-stream; charset=utf-8","Cache-Control":"no-cache, no-transform","X-Accel-Buffering":"no"};
 function json(data,status=200,headers={}){return new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff",...headers}})}
@@ -17,9 +17,14 @@ function page(req){const origin=new URL(req.url).origin,tag='"'+(PAGE_HASH||(PAG
  let body=PAGE_BYTES.get(origin);if(!body){body=new TextEncoder().encode(PAGE_PARTS.join(origin));if(PAGE_BYTES.size<16)PAGE_BYTES.set(origin,body)}
  return new Response(req.method==="HEAD"?null:body,{headers:h})}
 const PAGE_BYTES=new Map();
-const PAGE_HEADERS={"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-cache","X-Content-Type-Options":"nosniff","Referrer-Policy":"strict-origin-when-cross-origin","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data:; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"};
+// The page's own scripts are inline: the CSP allows exactly those by their SHA-256 hashes (PAGE_SCRIPT_HASHES, worked out by
+// build.mjs), so no 'unsafe-inline' for scripts. HSTS, Permissions-Policy and COOP match Englishy's.
+const PAGE_HEADERS={"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-cache","X-Content-Type-Options":"nosniff","Referrer-Policy":"strict-origin-when-cross-origin","X-Frame-Options":"DENY","Strict-Transport-Security":"max-age=31536000; includeSubDomains","Permissions-Policy":"microphone=(self), camera=(), geolocation=(), payment=(), usb=()","Cross-Origin-Opener-Policy":"same-origin","Content-Security-Policy":"default-src 'self'; script-src 'self' "+__embed("PAGE_SCRIPT_HASHES")+" https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data:; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"};
 // (Turnstile, the bot check in front of the AI endpoints, loads its script and challenge frame from challenges.cloudflare.com.)
-function cors(req,env){const o=req.headers.get("Origin"),self=new URL(req.url).origin,extra=(env.ALLOWED_ORIGIN||"").split(",").map(x=>x.trim()).filter(Boolean),allowed=new Set([self,...extra]);if(!o)return{ok:true,h:{Vary:"Origin"}};return allowed.has(o)?{ok:true,h:{"Access-Control-Allow-Origin":o,"Access-Control-Allow-Methods":"GET, POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type",Vary:"Origin"}}:{ok:false,h:{Vary:"Origin"}}}
+// Browsers send Origin with every POST, even to their own site, so an API request other than GET or HEAD without one
+// comes from a script or a server, not from the page: it is refused before anything else runs. ALLOWED_ORIGINS (not
+// set) would allow other sites too: comma-separated origins, the same setting name as Englishy's.
+function cors(req,env){const o=req.headers.get("Origin"),u=new URL(req.url),self=u.origin,extra=(env.ALLOWED_ORIGINS||"").split(",").map(x=>x.trim()).filter(Boolean),allowed=new Set([self,...extra]);if(!o)return{ok:req.method==="GET"||req.method==="HEAD"||!u.pathname.startsWith("/api/"),h:{Vary:"Origin"}};return allowed.has(o)?{ok:true,h:{"Access-Control-Allow-Origin":o,"Access-Control-Allow-Methods":"GET, POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type",Vary:"Origin"}}:{ok:false,h:{Vary:"Origin"}}}
 async function read(req,max=MAX_BODY_BYTES){const len=Number(req.headers.get("Content-Length")||0);if(len>max)throw new Error("LARGE");const r=req.body?.getReader();if(!r)throw new Error("EMPTY");const d=new TextDecoder();let s="",n=0;while(true){const p=await r.read();if(p.done)break;n+=p.value.byteLength;if(n>max){await r.cancel();throw new Error("LARGE")}s+=d.decode(p.value,{stream:true})}s+=d.decode();try{return JSON.parse(s)}catch{throw new Error("JSON")}}
 // Provider error text, safe to show: keys redacted, and the provider and underlying model names replaced by Wind's model name.
 const MODEL_IDS=/\b(?:google|nvidia|openai|qwen|meta|meta-llama|mistralai|minimaxai|deepseek-ai|moonshotai|z-ai|stepfun-ai|openrouter|microsoft|ibm|writer|poolside)\/[\w.:-]+/gi,BRANDS=/\b(?:Gemini|GroqCloud|Groq|OpenRouter|NVIDIA|Nemotron|Gemma)\b/g;
@@ -357,7 +362,7 @@ async function nvidiaAnswer(env,req,h,text,history,images,stream,onLimit,researc
    return json({reply},200,h)}
   catch(e){release();if(client&&client.aborted)return json({error:"Request cancelled"},499,h);skip(e.name==="AbortError"?"timed out":"unreachable");if(!final)continue;return json({error:e.name==="AbortError"?"Wind timed out":"Unable to reach Wind"},e.name==="AbortError"?504:502,h)}}
  return json({error:"Wind has no models configured"},503,h)}
-// ---- Reading provider rate-limit replies, and the shared per-minute busy guard (stored in D1) ----
+// ---- Reading provider rate-limit replies ----
 function parseDuration(v){if(typeof v!=="string")return NaN;let t=0,ok=false,m;const re=/(\d+(?:\.\d+)?)(ms|h|m|s)/g;while((m=re.exec(v))){ok=true;const n=parseFloat(m[1]);t+=m[2]==="h"?n*3600:m[2]==="m"?n*60:m[2]==="s"?n:n/1000}return ok?t:NaN}
 function limitInfo(status,headers,payload){if(status!==429&&status!==402)return null;const now=Date.now(),msg=JSON.stringify(payload||{}).slice(0,6000);let wait=NaN,known=true;
  const ra=headers&&headers.get("retry-after");if(ra)wait=/^\d+(\.\d+)?$/.test(ra.trim())?parseFloat(ra):(Date.parse(ra)-now)/1000;
@@ -368,14 +373,6 @@ function limitInfo(status,headers,payload){if(status!==429&&status!==402)return 
  const daily=status===402||/per[ _-]?day|perday|daily|free-models-per-day|\(RPD\)|\(TPD\)/i.test(msg)||wait>900;
  if(!(wait>0)){known=false;wait=daily?600:60}else if(daily&&!exact&&wait<600)wait=600;
  return {until:now+Math.round(Math.min(Math.max(wait,10),86400)*1000),kind:daily?"daily":"short",known}}
-let tablesReady=null;
-function ensureTables(db){return tablesReady||(tablesReady=db.batch([
- db.prepare("CREATE TABLE IF NOT EXISTS global_rate (minute INTEGER PRIMARY KEY, count INTEGER NOT NULL)")]).catch(e=>{tablesReady=null;throw e}))}
-// At most GLOBAL_PER_MINUTE chat messages per minute across everyone (one shared counter per calendar minute).
-async function globalGuard(env,later){const db=env.DAILY_USAGE;if(!db)return{ok:true};const now=Date.now(),minute=Math.floor(now/60000);
- try{await ensureTables(db);const row=await db.prepare("INSERT INTO global_rate (minute,count) VALUES (?,1) ON CONFLICT(minute) DO UPDATE SET count=count+1 WHERE count<? RETURNING count").bind(minute,GLOBAL_PER_MINUTE).first();
-  if(row&&row.count===1)later(db.prepare("DELETE FROM global_rate WHERE minute<?").bind(minute-5).run());
-  return row?{ok:true}:{ok:false,retryAfter:Math.max(1,Math.ceil(((minute+1)*60000-now)/1000))}}catch(e){return{ok:true}}}
 
 // checks on the game data the page sends to Wind Bot's endpoints
 const CHESS_FEN=/^[pnbrqkPNBRQK1-8]{1,8}(\/[pnbrqkPNBRQK1-8]{1,8}){7} [wb] (K?Q?k?q?|-) ([a-h][36]|-) \d{1,3} \d{1,4}$/,CHESS_SAN=/^(O-O(-O)?|[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](=[QRBN])?)[+#]?$/;
@@ -386,11 +383,11 @@ function chessPlacement(fen){   // the real placement: {white:["Ke1",...],black:
  for(const k of["white","black"])out[k].sort((a,b)=>CHESS_ORDER.indexOf(a[0])-CHESS_ORDER.indexOf(b[0])||a.localeCompare(b));
  return out}
 
-// ---------------------------------------------------------------- chess: Wind's face (NVIDIA) and voice (Groq)
+// ---------------------------------------------------------------- chess: Wind's face and voice (both NVIDIA)
 // The chess page has a bot face and a trash-talk chat. Neither touches the game: Stockfish in the browser plays every
 // move. Now and then the page sends the board (FEN), the moves so far, what just happened and Stockfish's evaluation:
-// /api/chess/face asks a fast NVIDIA model which expression the face shows, /api/chess/talk asks Groq for a sarcastic
-// line, or a reply to what the player typed. The prompts are built here from validated data. The player's own chat
+// /api/chess/face asks a fast NVIDIA model which expression the face shows, /api/chess/talk asks an NVIDIA model for a
+// sarcastic line, or a reply to what the player typed. The prompts are built here from validated data. The player's own chat
 // lines are the only free text, at most 10 of 200 characters.
 const BOT_MOODS=["calm","curious","smug","happy","laugh","surprised","annoyed","worried","bored","cool","wink","dizzy"];
 const BOT_EVENTS={start:"The game just started, and Wind is eager to begin.","you-move":"The human just moved.","wind-move":"Wind just moved.",
@@ -503,7 +500,7 @@ async function botFace(req,env,h){
  const keys=[env.NVIDIA_FACE_KEY,env.NVIDIA_API_KEY].filter(Boolean);if(!keys.length)return json({error:"not set up"},503,h);
  if(await botLimited(env,req,"face"))return json({error:"busy"},429,h);
  let b;try{b=await read(req)}catch(e){return json({error:"Invalid JSON body"},400,h)}
- const x=botInput(b);if(!x)return json({error:"Invalid game data"},400,h);
+ const x=botInput(b);if(!x)return json({error:"Invalid game data"},400,h);{const cap=await dailyCap(env,req,h);if(cap)return cap}
  const allowed=botAllowed(x),ask=botFaceAsk(x,allowed),said=x.event==="chat"?(x.chat.filter(m=>m.who==="you").pop()||{}).text||"":"";
  const out=p=>p?json({mood:p.now,then:p.then},200,h):json({error:"no face"},502,h);
  if(/[\u0980-\u09FF]/.test(said)){   // Bengali: both at once; Gemma's pick if it comes within 2.5 s, else the first one
@@ -514,7 +511,7 @@ async function botFace(req,env,h){
  for(const[i,model]of list.entries()){const left=end-Date.now();if(left<600)break;const p=await botFaceCall(env,keys,model,x,ask,allowed,i<list.length-1?Math.min(left,3200):left);if(p)return out(p)}
  return out(null)}
 // Wind's voice. NVIDIA writes it, with its own key (the main NVIDIA key when that one is rate-limited). Groq wrote it
-// before: that version is botTalkGroq in dormant.js.
+// before; that version (botTalkGroq) is only in this repository's git history.
 const BOT_TALK_MODELS="nvidia/nemotron-3.5-super-vl-120b-a12b,nvidia/nemotron-3.5-lightning-30b-a3b";
 const BOT_TALK_MODELS_BN="google/gemma-4-31b-it,nvidia/nemotron-3.5-super-vl-120b-a12b";   // Bengali: Gemma writes it naturally (slower)
 // one line of at most 25 words: longer answers are cut at the last sentence that fits
@@ -560,7 +557,7 @@ async function botTalk(req,env,h){
  if(!(env.NVIDIA_TALK_KEY||env.NVIDIA_API_KEY))return json({error:"not set up"},503,h);
  if(await botLimited(env,req,"talk"))return json({error:"busy"},429,h);
  let b;try{b=await read(req)}catch(e){return json({error:"Invalid JSON body"},400,h)}
- const x=botInput(b);if(!x)return json({error:"Invalid game data"},400,h);
+ const x=botInput(b);if(!x)return json({error:"Invalid game data"},400,h);{const cap=await dailyCap(env,req,h);if(cap)return cap}
  const talk=x.chat.map(m=>(m.who==="you"?"Human: ":"Wind: ")+m.text).join("\n");
  const user=botBrief(x,true)+(talk?"\n\nThe chat so far:\n"+talk:"")+"\n\n"+(x.event==="chat"?"Reply to the human's last message.":"Say one line to the human about what just happened.");
  return botTalkNvidia(env,h,user,/[\u0980-\u09FF]/.test((x.chat.filter(m=>m.who==="you").pop()||{}).text||""))}
@@ -676,7 +673,7 @@ async function wispTalkApi(req,env,h){
  const keys=[env.NVIDIA_TALK_KEY,env.NVIDIA_API_KEY].filter(Boolean);if(!keys.length)return json({error:"not set up"},503,h);
  if(await botLimited(env,req,"wisp"))return json({error:"busy"},429,h);
  let b;try{b=await read(req)}catch(e){return json({error:"Invalid JSON body"},400,h)}
- const x=wispInput(b);if(!x)return json({error:"Message must be 1–500 characters"},400,h);
+ const x=wispInput(b);if(!x)return json({error:"Message must be 1–500 characters"},400,h);{const cap=await dailyCap(env,req,h);if(cap)return cap}
  const messages=[{role:"system",content:WISP_TALK_SYS},{role:"user",content:wispTalk(x)}],opt={temperature:.85,top_p:.95,max_tokens:220};
  const list=modelList(x.bn?(env.WISP_TALK_MODELS_BN||WISP_TALK_MODELS_BN):(env.WISP_TALK_MODELS||WISP_TALK_MODELS)),end=Date.now()+12000;
  for(const[i,model]of list.entries()){const left=end-Date.now();if(left<800)break;const t=wispTexts(await wispCall(env,keys,model,messages,opt,i<list.length-1?Math.min(left,7000):left,"talk"),x.bn);if(!t.length)continue;const norm=v=>v.toLowerCase().replace(/[^\p{L}\p{N} ]/gu,"").replace(/\s+/g," ").trim(),said=new Set(x.history.filter(m=>m.who==="wisp").map(m=>norm(m.text))),fresh=t.filter(l=>!said.has(norm(l)));let out=fresh.length?fresh:t;{const seen=new Set();out=out.map(l=>(l.match(/[^.!?।]+[.!?।]*\s*/gu)||[l]).filter(p=>{const k=p.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu,"");if(k.length>4&&seen.has(k))return false;if(k)seen.add(k);return true}).join("").trim()).filter(Boolean)}const nm=x.name&&x.history.filter(m=>m.who==="wisp").slice(-2).some(m=>m.text.toLowerCase().includes(x.name.toLowerCase()));if(nm){const e=x.name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");out=out.map(l=>l.replace(new RegExp("^"+e+"[,!]?\\s+","i"),"").replace(new RegExp(",?\\s+"+e+"(?=[\\s!?.,…]*(?:\\p{Extended_Pictographic}[\\s\\uFE0F]*)?$)","iu"),"").replace(new RegExp(",\\s+"+e+",","i"),",")).map(l=>l.trim()).filter(Boolean)}return json({replies:out.length?out:t},200,h)}
@@ -685,7 +682,7 @@ async function wispFaceApi(req,env,h){
  const keys=[env.NVIDIA_FACE_KEY,env.NVIDIA_API_KEY].filter(Boolean);if(!keys.length)return json({error:"not set up"},503,h);
  if(await botLimited(env,req,"wface"))return json({error:"busy"},429,h);
  let b;try{b=await read(req)}catch(e){return json({error:"Invalid JSON body"},400,h)}
- const x=wispInput(b);if(!x||(x.phase==="reply"&&!x.replies.length))return json({error:"Invalid data"},400,h);
+ const x=wispInput(b);if(!x||(x.phase==="reply"&&!x.replies.length))return json({error:"Invalid data"},400,h);{const cap=await dailyCap(env,req,h);if(cap)return cap}
  const messages=[{role:"user",content:wispFaceAsk(x)}],opt={temperature:.2,max_tokens:x.phase==="react"?40:160};
  const pick=v=>{const m=String(v||"").toLowerCase().trim();return WISP_KEYS.includes(m)?m:null};
  const list=modelList(x.bn?(env.WISP_FACE_MODELS_BN||WISP_FACE_MODELS_BN):(env.WISP_FACE_MODELS||WISP_FACE_MODELS)),end=Date.now()+(x.phase==="react"?3500:5000);
@@ -710,7 +707,7 @@ async function followupsApi(req,env,h){
  const keys=[env.NVIDIA_TALK_KEY,env.NVIDIA_API_KEY].filter(Boolean);if(!keys.length)return json({error:"not set up"},503,h);
  if(await botLimited(env,req,"fup"))return json({error:"busy"},429,h);
  let b;try{b=await read(req)}catch(e){return json({error:"Invalid JSON body"},400,h)}
- const q=wispClean(b?.q).slice(0,600),a=wispClean(b?.a).slice(0,1800);if(!q||!a)return json({error:"Invalid data"},400,h);
+ const q=wispClean(b?.q).slice(0,600),a=wispClean(b?.a).slice(0,1800);if(!q||!a)return json({error:"Invalid data"},400,h);{const cap=await dailyCap(env,req,h);if(cap)return cap}
  const bn=/[ঀ-৿]/.test(q);
  const ask="Someone asked an AI assistant a question. Here is the question and the start of the answer.\n\nQuestion: \""+q+"\"\nAnswer: \""+a+"\"\n\n"+
   "Suggest exactly 3 short follow-up questions this person would most likely want to ask next: one to go deeper, one to get something practical or concrete, one to explore a related idea. "+
@@ -730,11 +727,16 @@ async function followupsApi(req,env,h){
 function manifestFor(t){const m=JSON.parse(MANIFEST);if(t==="dark"){m.theme_color="#08090c";m.background_color="#08090c"}else if(t==="light"){m.theme_color="#eef4fb"}
  return new Response(JSON.stringify(m),{headers:{"X-Content-Type-Options":"nosniff","Content-Type":"application/manifest+json; charset=utf-8","Cache-Control":"public, max-age=3600"}})}
 
-export default{async fetch(req,env,ctx){const later=p=>{try{if(ctx&&ctx.waitUntil)ctx.waitUntil(p);else p.catch(()=>{})}catch(e){}};const u=new URL(req.url);if(u.pathname==="/"&&(req.method==="GET"||req.method==="HEAD"))return page(req);if(req.method==="GET"||req.method==="HEAD"){const a=u.pathname==="/manifest.webmanifest"?manifestFor(u.searchParams.get("t")):asset(u.pathname);if(a)return a}const c=cors(req,env),h=c.h;if(!c.ok)return json({error:"Origin not allowed"},403,h);if(req.method==="OPTIONS")return new Response(null,{status:204,headers:h});
+// workers.dev has no "Always Use HTTPS" setting and answers plain http:// too, so the fetch handler first sends those
+// requests to the same URL on https:// (HSTS then keeps the browser there). `wrangler dev` serves plain http on this
+// computer, so localhost and loopback addresses are left alone.
+const LOCAL_HOSTS=new Set(["localhost","127.0.0.1","[::1]"]);
+export default{async fetch(req,env,ctx){const later=p=>{try{if(ctx&&ctx.waitUntil)ctx.waitUntil(p);else p.catch(()=>{})}catch(e){}};const u=new URL(req.url);if(u.protocol==="http:"&&!LOCAL_HOSTS.has(u.hostname)){const to=new URL(u);to.protocol="https:";return new Response(null,{status:301,headers:{Location:to.href,"Cache-Control":"no-cache"}})}if(u.pathname==="/"&&(req.method==="GET"||req.method==="HEAD"))return page(req);if(req.method==="GET"||req.method==="HEAD"){const a=u.pathname==="/manifest.webmanifest"?manifestFor(u.searchParams.get("t")):asset(u.pathname,u.origin);if(a)return a}const c=cors(req,env),h=c.h;if(!c.ok)return json({error:"Origin not allowed"},403,h);if(req.method==="OPTIONS")return new Response(null,{status:204,headers:h});
  // ---- OPEN_API_ROUTES (worker/turnstile.js): the only API routes served before the Turnstile check ----
  const route=req.method+" "+u.pathname;
- // health: older open pages still read providers and active
- if(route==="GET /api/health"){const on=!!env.NVIDIA_API_KEY;return json({ok:true,service:"my-creation-api",configured:on,providers:{nvidia:on},active:["nvidia"],model:"AI assistant"},200,h)}
+ // health, the same convention in both Workers: { ok: true, service: <the Worker's name> }. The other fields are what
+ // older open pages still read (configured, providers, active, model); Englishy's has none to add.
+ if(route==="GET /api/health"){const on=!!env.NVIDIA_API_KEY;return json({ok:true,service:"assistant-api",configured:on,providers:{nvidia:on},active:["nvidia"],model:"AI assistant"},200,h)}
  // the Turnstile session: how the page gets one
  if(route==="GET /api/session"||route==="POST /api/session")return sessionApi(req,env,h);
  // ---- Protected by default: every other /api/ request needs a Turnstile session, checked here before any route,
@@ -751,6 +753,6 @@ export default{async fetch(req,env,ctx){const later=p=>{try{if(ctx&&ctx.waitUnti
  if(typeof message!=="string"||!message.trim()||message.length>MAX_MESSAGE)return json({error:"Message must be 1–10,000 characters"},400,h);
  const history=readHistory(b?.history);if(history===null)return json({error:"Invalid conversation history"},400,h);
  const images=readImages(b?.images);if(images===null)return json({error:"Images must be up to 4 JPEG, PNG, WebP or GIF pictures"},400,h);
- if(await botLimited(env,req,"chat"))return json({error:"Whoa, that's a lot of messages! Take a breath and try again in a few seconds.",code:"busy",retryAfter:15},429,{...h,"Retry-After":"15"});
+ if(await botLimited(env,req,"chat"))return json({error:"Whoa, that's a lot of messages! Take a breath and try again in a few seconds.",code:"busy",retryAfter:15},429,{...h,"Retry-After":"15"});{const cap=await dailyCap(env,req,h);if(cap)return cap}
  const onLimit=async info=>json({error:info&&info.kind==="daily"?"Wind has reached its daily usage limit. Please try again later.":"Wind hit its usage limit. Please try again in a moment."},429,h);
  return askNvidia(env,req,h,message.trim(),history,images,b?.stream===true,onLimit,later,b?.mode==="high"?"high":"instant",b?.ui>=2)}};
