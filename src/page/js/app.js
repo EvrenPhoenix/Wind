@@ -250,7 +250,7 @@ window.addEventListener("storage", e => {
 
 // ---------------------------------------------------------------- theme
 function resolveTheme(pref) { return pref === "system" ? (DARKQ.matches ? "dark" : "light") : pref; }
-function applyTheme(t) { theme = t; document.documentElement.dataset.theme = t; const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = t === "dark" ? "#07080d" : "#f6f8fc"; }
+function applyTheme(t) { theme = t; document.documentElement.dataset.theme = t; const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = t === "dark" ? "#111113" : "#f7f7f8"; }
 function syncThemeSeg() { document.querySelectorAll("#themeSeg button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.themePref === themePref))); }
 function setThemePref(pref, origin) {
   themePref = pref;
@@ -525,7 +525,7 @@ function exportChat(id) {
   toast("Downloaded");
 }
 
-// ---------------------------------------------------------------- welcome + starters
+// ---------------------------------------------------------------- welcome
 function greeting() { const h = new Date().getHours(); return h < 5 ? "Hello, night owl" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; }
 function welcome(root, temp) {
   const w = document.createElement("div"); w.className = "welcome"; w.dataset.temp = String(!!temp);
@@ -533,28 +533,6 @@ function welcome(root, temp) {
   w.querySelector(".greet").textContent = temp ? "Temporary chat" : greeting();
   if (!temp) w.querySelector(".greet-sub").textContent = greetSub(true);
   root.append(w);
-  if (!temp) fillStarters();
-}
-// Starter cards on the chat home (under the box on wide screens, a swipeable row above it on phones). Four are picked
-// fresh for each new chat; a card fills the box with an opening you finish yourself, so nothing is sent by surprise.
-const STARTERS = [
-  ["pencil", "blue", "Help me write", "an email, post or story", "Help me write "],
-  ["spark", "violet", "Brainstorm ideas", "gifts, projects, names", "Give me 5 fresh ideas for "],
-  ["bulb", "amber", "Explain simply", "any topic, made easy", "Explain this simply, like I'm new to it: "],
-  ["compass", "cyan", "Plan a trip", "a day-by-day getaway", "Plan a weekend trip to "],
-  ["code", "green", "Debug my code", "find and fix the bug", "Help me find the bug in this code:\n"],
-  ["text", "blue", "Summarize", "long text, key points", "Summarize this in a few bullet points:\n"],
-  ["bowl", "pink", "What to cook", "from what's in your fridge", "What can I cook tonight with "],
-  ["list", "violet", "Make a plan", "step by step to a goal", "Make me a step-by-step plan to "],
-];
-function fillStarters() {
-  const box = $("starters"); if (!box) return;
-  const pool = STARTERS.slice(), pick = [];
-  while (pick.length < 4 && pool.length) pick.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
-  box.innerHTML = pick.map(([i, c, t, s, fill]) => '<button class="starter" type="button" data-c="' + c + '" data-text="' + esc(fill) + '"><span class="st-ic">' + ic(i) + '</span><span class="st-tx"><b>' + esc(t) + "</b><small>" + esc(s) + "</small></span></button>").join("");
-  box.querySelectorAll(".starter").forEach(b => b.onclick = () => {
-    const p = $("prompt"); p.value = b.dataset.text; resize(); p.focus(); p.setSelectionRange(p.value.length, p.value.length);
-  });
 }
 
 // ---------------------------------------------------------------- messages
