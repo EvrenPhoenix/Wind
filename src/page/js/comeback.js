@@ -60,28 +60,8 @@ function syncRecord() {
 }
 
 // ============================================================================
-// The chat home: the greeting (just the time of day) and one short line under it that suits the hour, picked fresh for
-// each new chat. And "Delete all data": everything Wind keeps in this browser, gone, and the app starts like a first visit.
+// "Delete all data": everything Wind keeps in this browser, gone, and the app starts like a first visit.
 // ============================================================================
-const GREET_SUBS = [
-  ["Can't sleep? Let's talk.", "Up late? I'm here.", "Quiet hours are good for big ideas."],
-  ["What's on your mind today?", "Let's make today a good one.", "Fresh start. What's first?"],
-  ["What can I help with?", "How's your day going?", "What are we working on?"],
-  ["How was your day?", "Winding down? Ask me anything.", "What's on your mind tonight?"],
-];
-let subPick = null;
-function greetSub(fresh) {
-  const h = new Date().getHours(), p = h < 5 ? 0 : h < 12 ? 1 : h < 18 ? 2 : 3, L = GREET_SUBS[p];
-  if (fresh || !subPick || subPick.p !== p) subPick = { p, t: L[Math.floor(Math.random() * L.length)] };
-  return subPick.t;
-}
-// faint streaks of wind drifting across the sky behind the greeting (only transform and opacity move: no repaints)
-const HOME_BREEZE = '<div class="breeze" aria-hidden="true">' +
-  '<svg class="gust g1" viewBox="0 0 600 60" preserveAspectRatio="none"><path d="M0 42C120 42 160 16 290 20S470 44 600 24"/><path d="M60 52C170 52 210 30 320 33S480 50 560 38"/></svg>' +
-  '<svg class="gust g2" viewBox="0 0 600 60" preserveAspectRatio="none"><path d="M0 30C140 30 190 12 320 16S500 36 600 18"/></svg>' +
-  '<svg class="gust g3" viewBox="0 0 600 60" preserveAspectRatio="none"><path d="M0 24C110 24 170 44 300 40S490 18 600 30"/><path d="M80 14C190 14 240 30 340 28S500 12 570 20"/></svg>' +
-  "</div>";
-
 // ---- Delete all data
 function wipeAllData() {
   confirmBox({
