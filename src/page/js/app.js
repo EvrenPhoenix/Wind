@@ -47,7 +47,8 @@ const TPL = $("tpl");
 const ic = (name, cls) => '<svg class="ic' + (cls ? " " + cls : "") + '" aria-hidden="true"><use href="#i-' + name + '"/></svg>';
 const markSvg = cls => '<svg class="mark' + (cls ? " " + cls : "") + '" aria-hidden="true"><use href="#wind"/></svg>';
 const TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|jsonl|js|mjs|cjs|jsx|ts|tsx|py|rb|php|java|kt|c|h|cpp|hpp|cc|cs|go|rs|swift|sql|html?|css|scss|less|xml|svg|ya?ml|toml|ini|cfg|conf|env|log|sh|bash|zsh|bat|ps1|r|lua|dart|vue|svelte|tex)$/i;
-// High: deep reasoning with every search tool. Instant (High off) is the fast default. Remembered in this browser.
+// Deep: long reasoning with every search tool. Quick (Deep off) is the fast default. Remembered in this browser; stored
+// and sent to the Worker as "high", the name it had before.
 const HIGH_KEY = "wind-high"; let high = false; try { high = localStorage.getItem(HIGH_KEY) === "1"; } catch (e) {}
 
 // ---------------------------------------------------------------- state
@@ -664,7 +665,7 @@ function renderChat() {
         if (!m.notice && !isFailure(m)) acts.append(mkBtn("share", "Share reply", b => shareReply(m, b)));   // as shown: 6H₂O, not ৬H₂O
         if (TTS && !m.notice && !isFailure(m)) { const sb = mkBtn("speaker", "Read aloud", () => speak(m)); sb.classList.add("speak"); sb.insertAdjacentHTML("beforeend", '<span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>' + ic("stop", "stopi")); setSpeakBtn(sb, !!speaking && speaking.id === m.id); acts.append(sb); }
         if (m === lastA) acts.append(mkBtn("retry", "Try again", retry));
-        if (m.mode === "high" && !m.notice) { const tag = document.createElement("span"); tag.className = "model-tag"; tag.title = "Answered in High mode"; tag.textContent = "High"; tag.insertAdjacentHTML("afterbegin", ic("gem")); acts.append(tag); }
+        if (m.mode === "high" && !m.notice) { const tag = document.createElement("span"); tag.className = "model-tag"; tag.title = "Answered in Deep mode"; tag.textContent = "Deep"; tag.insertAdjacentHTML("afterbegin", ic("gale")); acts.append(tag); }
         row.append(acts);
       }
     }
@@ -1030,32 +1031,28 @@ async function sendMessage(text, file, imgs, keep) {
   return true;
 }
 
-// ---------------------------------------------------------------- Instant / High
-const PICK = $("modePick");
+// ---------------------------------------------------------------- Quick / Deep
+// Two choices on one track (a radio group); the thumb slides to the one in use and a hint under it says, for a
+// moment, what the choice does. Arrow keys move between them.
+const PICK = $("modePick"), PICK_OPTS = Array.from(PICK.querySelectorAll(".mp-opt")), MODE_HINT = { quick: "Answers right away", deep: "Thinks longer, checks more sources" };
+let hintTimer = 0;
 function syncSlide() {
-  const lab = high ? "High" : "Instant";
-  $("modePickLabel").textContent = lab; PICK.classList.toggle("high", high);
-  PICK.querySelector(".mp-ic use").setAttribute("href", high ? "#i-gem" : "#i-bolt");
-  PICK.setAttribute("aria-label", "Mode: " + lab + ". Change mode");
+  PICK.classList.toggle("high", high);
+  PICK_OPTS.forEach(b => { const on = (b.dataset.mode === "deep") === high; b.setAttribute("aria-checked", String(on)); b.tabIndex = on ? 0 : -1; });
 }
-PICK.onclick = () => {
-  if (openPop && openPop.anchor === PICK) { closePopover(); return; }
-  const el = document.createElement("div"); el.className = "menu mode-menu"; el.setAttribute("role", "menu"); el.setAttribute("aria-label", "Choose how Wind answers");
-  for (const [mode, title, sub] of [["instant", "Instant", "Answers right away"], ["high", "High", "Thinks longer, digs deeper"]]) {
-    const b = document.createElement("button"); b.type = "button"; b.className = "mm-opt " + mode; b.setAttribute("role", "menuitemradio"); b.setAttribute("aria-checked", String((mode === "high") === high));
-    b.innerHTML = '<span class="mm-ic ' + mode + '" aria-hidden="true">' + ic(mode === "high" ? "gem" : "bolt") + '</span><span class="mm-text"><span class="mm-title">' + title + '</span><span class="mm-sub">' + sub + '</span></span><span class="mm-check" aria-hidden="true">' + ic("check") + '</span>';
-    b.onclick = () => {   // the check moves first, then the menu closes
-      const want = mode === "high";
-      el.querySelectorAll(".mm-opt").forEach(x => x.setAttribute("aria-checked", String(x === b)));
-      if (want !== high) { PICK.classList.remove("moved"); void PICK.offsetWidth; PICK.classList.add("moved"); setHigh(want); }
-      setTimeout(() => { if (openPop && openPop.el === el) closePopover(); focusPrompt(); }, RM.matches ? 0 : 200);
-    };
-    el.append(b);
-  }
-  document.body.append(el);
-  openPopover(el, PICK, { temp: true, align: "center", side: "bottom" });
-};
-function setHigh(on) { high = !!on; try { localStorage.setItem(HIGH_KEY, high ? "1" : "0"); } catch (e) {} syncSlide(); announce(high ? "High mode" : "Instant mode"); }
+function pickMode(deep) {
+  if (deep === high) return;
+  setHigh(deep);
+  const h = $("modeHint"); h.textContent = MODE_HINT[deep ? "deep" : "quick"];
+  PICK.classList.remove("hinting"); void PICK.offsetWidth; PICK.classList.add("hinting");
+  clearTimeout(hintTimer); hintTimer = setTimeout(() => PICK.classList.remove("hinting"), 2200);
+  announce((deep ? "Deep: " : "Quick: ") + h.textContent.toLowerCase());
+}
+PICK_OPTS.forEach(b => {
+  b.onclick = () => { pickMode(b.dataset.mode === "deep"); focusPrompt(); };
+  b.onkeydown = e => { if (!/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return; e.preventDefault(); pickMode(!high); PICK_OPTS[high ? 1 : 0].focus(); };
+});
+function setHigh(on) { high = !!on; try { localStorage.setItem(HIGH_KEY, high ? "1" : "0"); } catch (e) {} syncSlide(); }
 
 // ---------------------------------------------------------------- attachments + voice
 function encodeImg(bmp, max, q) { const sc = Math.min(1, max / Math.max(bmp.width, bmp.height)), w = Math.max(1, Math.round(bmp.width * sc)), h = Math.max(1, Math.round(bmp.height * sc)), cv = document.createElement("canvas"); cv.width = w; cv.height = h; const x = cv.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, w, h); x.drawImage(bmp, 0, 0, w, h); return cv.toDataURL("image/jpeg", q).split(",")[1] || ""; }
