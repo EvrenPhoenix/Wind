@@ -530,9 +530,8 @@ function exportChat(id) {
 function greeting() { const h = new Date().getHours(); return h < 5 ? "Hello, night owl" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; }
 function welcome(root, temp) {
   const w = document.createElement("div"); w.className = "welcome"; w.dataset.temp = String(!!temp);
-  w.innerHTML = '<div class="hero">' + (temp ? '<svg class="temp-mark" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-temp"/></svg>' : '<div class="home-mark">' + markSvg() + '</div>') + '<h1 class="greet"></h1>' + (temp ? '<p class="temp-note">This chat won\'t be saved in this browser or listed in your chats. It\'s gone when you leave or reload.</p>' : '<p class="greet-sub"></p>' + HOME_BREEZE) + "</div>";
-  w.querySelector(".greet").textContent = temp ? "Temporary chat" : greeting();
-  if (!temp) w.querySelector(".greet-sub").textContent = greetSub(true);
+  w.innerHTML = '<div class="hero"><h1 class="greet">' + (temp ? '<svg class="temp-mark" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-temp"/></svg>' : markSvg()) + '<span class="greet-text"></span></h1>' + (temp ? '<p class="temp-note">This chat won\'t be saved in this browser or listed in your chats. It\'s gone when you leave or reload.</p>' : "") + "</div>";
+  w.querySelector(".greet-text").textContent = temp ? "Temporary chat" : greeting();
   root.append(w);
 }
 
@@ -595,7 +594,7 @@ function renderChat() {
   if (!chatting) {
     const w = root.querySelector(".welcome");
     if (!w || w.dataset.temp !== String(temp)) { root.textContent = ""; welcome(root, temp); }
-    else if (!temp) { const g = root.querySelector(".greet"), gs = root.querySelector(".greet-sub"); if (g && g.textContent !== greeting()) { g.textContent = greeting(); if (gs) gs.textContent = greetSub(); } }
+    else if (!temp) { const g = root.querySelector(".greet-text"); if (g && g.textContent !== greeting()) g.textContent = greeting(); }
     updateToBottom(); syncComposer(); return;
   }
   const rows = [], rev = c.messages.slice().reverse(), lastA = rev.find(m => m.role === "assistant"), lastU = rev.find(m => m.role === "user");
