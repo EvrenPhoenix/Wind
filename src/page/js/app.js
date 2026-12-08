@@ -250,7 +250,7 @@ window.addEventListener("storage", e => {
 
 // ---------------------------------------------------------------- theme
 function resolveTheme(pref) { return pref === "system" ? (DARKQ.matches ? "dark" : "light") : pref; }
-function applyTheme(t) { theme = t; document.documentElement.dataset.theme = t; const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = t === "dark" ? "#07080d" : "#f6f8fc"; }
+function applyTheme(t) { theme = t; document.documentElement.dataset.theme = t; const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = t === "dark" ? "#111113" : "#f7f7f8"; }
 function syncThemeSeg() { document.querySelectorAll("#themeSeg button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.themePref === themePref))); }
 function setThemePref(pref, origin) {
   themePref = pref;
