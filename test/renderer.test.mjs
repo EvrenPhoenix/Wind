@@ -48,13 +48,16 @@ test("renderer output matches the golden file", () => {
     fs.writeFileSync(GOLDEN, JSON.stringify(actual, null, 1) + "\n");
   }
   const expected = JSON.parse(fs.readFileSync(GOLDEN, "utf8"));
-  for (const id of Object.keys(expected)) assert.deepEqual(actual[id], expected[id], `sample "${id}" renders differently`);
+  for (const id of Object.keys(expected))
+    assert.deepEqual(actual[id], expected[id], `sample "${id}" renders differently`);
   assert.deepEqual(Object.keys(actual).sort(), Object.keys(expected).sort(), "the set of samples changed");
 });
 
 test("the renderer never lets markup or script URLs through", () => {
   const md = loadRenderer();
-  const html = md.renderMarkdown("<script>alert(1)</script> <img src=x onerror=alert(2)> [x](javascript:alert(3)) [y](data:text/html,1)");
+  const html = md.renderMarkdown(
+    "<script>alert(1)</script> <img src=x onerror=alert(2)> [x](javascript:alert(3)) [y](data:text/html,1)",
+  );
   // the tags may appear as escaped text (&lt;script&gt;), never as markup
   assert.doesNotMatch(html, /<script|<img|href="javascript:|href="data:/i);
 });

@@ -1,0 +1,20 @@
+# Everything in src/ is embedded in the live Worker byte for byte (see .editorconfig and build.mjs), so a
+# formatter must not touch it.
+src/
+dist/
+node_modules/
+.wrangler/
+package-lock.json
+# The live configuration: changed only on purpose.
+wrangler.jsonc
+# The Turnstile rule, its copies and the tests that guard it (AGENTS.md): changed only on purpose, never by a
+# formatter.
+*.md
+.github/copilot-instructions.md
+.gemini/
+test/agent-rules.test.mjs
+test/turnstile-guard.test.mjs
+test/daily-cap.test.mjs
+test/worker.test.mjs
+# Written by the renderer tests (UPDATE_GOLDEN=1).
+test/golden/

@@ -24,6 +24,10 @@ npm test
 npm run build
 ```
 
+`npm run format` formats the build script and the tests with Prettier, and `npm run format:check` (run by CI)
+checks them. It leaves `src/` alone, because those files go into the live Worker byte for byte, and it leaves the
+Turnstile rule, its copies and the tests that guard it alone too (see `.prettierignore`).
+
 1. Change files under `src/`.
 2. Run `npm test`.
 3. Push to `main` (CI runs the tests again; it never deploys), then run `npm run deploy` to put the change on the
