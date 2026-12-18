@@ -64,8 +64,10 @@ further notes that apply to every agent (language, place, Wind Bot, the renderer
   `secrets.required`.
 - `wrangler.jsonc` is the live configuration: a change there changes the live site at the next deploy. Preview links
   stay off.
-- The owner deploys by hand. CI tests every push and pull request but never deploys. Never ask for, store or use the
-  owner's Cloudflare or GitHub tokens.
+- The owner deploys by hand via the manual GitHub Actions workflow `.github/workflows/deploy.yml` (`workflow_dispatch`
+  from `main`, using the `production` environment), or from a local machine with `npm run deploy` as a fallback. CI
+  tests every push and pull request but never deploys automatically. Never ask for, store or use the owner's Cloudflare
+  or GitHub tokens.
 - `CLAUDE.md` imports this file, `.github/copilot-instructions.md` holds a word-for-word copy of the rule above, and
   `.gemini/settings.json` points Gemini here. `test/agent-rules.test.mjs` checks that they stay in step: change the
   rule here first, then copy it.
