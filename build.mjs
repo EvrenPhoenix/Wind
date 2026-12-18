@@ -36,7 +36,17 @@ const EMBEDS = [
 ];
 const PAGE_STYLE = "styles.css";
 const PAGE_SCRIPTS = ["boot-theme.js", "boot-sidebar.js", "app"];
-const APP_MODULES = ["turnstile.js", "markdown.js", "app.js", "comeback.js", "chess-rules.js", "chess-ui.js", "chess-bot.js", "wisp.js", "tabs.js"];
+const APP_MODULES = [
+  "turnstile.js",
+  "markdown.js",
+  "app.js",
+  "comeback.js",
+  "chess-rules.js",
+  "chess-ui.js",
+  "chess-bot.js",
+  "wisp.js",
+  "tabs.js",
+];
 const MAIN_MODULE = "worker.js";
 const DATA_MODULE = { name: "stockfish-19-lite-single.bin", file: "chess/engine/stockfish-19-lite-single.wasm" };
 
@@ -55,9 +65,10 @@ function buildPage() {
   html = put(html, `/*@embed ${PAGE_STYLE}*/`, read("page/" + PAGE_STYLE), "page");
   const scripts = [];
   for (const name of PAGE_SCRIPTS) {
-    const js = name === "app"
-      ? ["_begin.js", ...APP_MODULES, "_end.js"].map((f) => read("page/js/" + f)).join("")
-      : read("page/" + name);
+    const js =
+      name === "app"
+        ? ["_begin.js", ...APP_MODULES, "_end.js"].map((f) => read("page/js/" + f)).join("")
+        : read("page/" + name);
     html = put(html, `/*@embed ${name}*/`, js, "page");
     scripts.push(js);
   }
@@ -71,28 +82,38 @@ function buildPage() {
 // into the page per request, so it must never appear inside a script (that would change the hash).
 export function scriptHashes({ html, scripts }) {
   const tags = html.toLowerCase().split("<script").length - 1;
-  if (tags !== scripts.length) throw new Error(`page: expected ${scripts.length} <script> tags (the embedded scripts), found ${tags}`);
-  return scripts.map((js) => {
-    if (!html.includes("<script>" + js + "</script>")) throw new Error("page: an embedded script is not alone in a plain <script></script>");
-    if (js.includes("__ORIGIN__")) throw new Error("page: __ORIGIN__ inside an inline script");
-    return "'sha256-" + crypto.createHash("sha256").update(js.replace(/\r\n?/g, "\n"), "utf8").digest("base64") + "'";
-  }).join(" ");
+  if (tags !== scripts.length)
+    throw new Error(`page: expected ${scripts.length} <script> tags (the embedded scripts), found ${tags}`);
+  return scripts
+    .map((js) => {
+      if (!html.includes("<script>" + js + "</script>"))
+        throw new Error("page: an embedded script is not alone in a plain <script></script>");
+      if (js.includes("__ORIGIN__")) throw new Error("page: __ORIGIN__ inside an inline script");
+      return "'sha256-" + crypto.createHash("sha256").update(js.replace(/\r\n?/g, "\n"), "utf8").digest("base64") + "'";
+    })
+    .join(" ");
 }
 
 function embedValue(e) {
   switch (e.kind) {
-    case "page": return buildPage().html;
-    case "scriptHashes": return scriptHashes(buildPage());
-    case "text": return read(e.file);
-    case "base64": return read(e.file, null).toString("base64");
-    case "files": { // a folder whose index.json lists each file's key, name and encoding, in order
+    case "page":
+      return buildPage().html;
+    case "scriptHashes":
+      return scriptHashes(buildPage());
+    case "text":
+      return read(e.file);
+    case "base64":
+      return read(e.file, null).toString("base64");
+    case "files": {
+      // a folder whose index.json lists each file's key, name and encoding, in order
       const obj = {};
       for (const { key, file, encoding } of JSON.parse(read(`${e.dir}/index.json`))) {
         obj[key] = encoding === "text" ? read(`${e.dir}/${file}`) : read(`${e.dir}/${file}`, null).toString("base64");
       }
       return obj;
     }
-    default: throw new Error("unknown kind " + e.kind);
+    default:
+      throw new Error("unknown kind " + e.kind);
   }
 }
 
@@ -115,6 +136,8 @@ export function build() {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   for (const [name, buf] of Object.entries(build().files)) {
-    console.log(`dist/${name}  ${buf.length} bytes  sha256 ${crypto.createHash("sha256").update(buf).digest("hex").slice(0, 16)}…`);
+    console.log(
+      `dist/${name}  ${buf.length} bytes  sha256 ${crypto.createHash("sha256").update(buf).digest("hex").slice(0, 16)}…`,
+    );
   }
 }
