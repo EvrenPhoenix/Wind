@@ -26,6 +26,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - name: Check formatting
+        run: npm run format:check
       # test/*.test.mjs: the Worker tests (Miniflare), the Turnstile guard test (every endpoint that can reach a provider
       # needs a session; fails closed), the daily-cap tests, the agent-rules drift check and the renderer's golden
       # tests.
