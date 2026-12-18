@@ -1,0 +1,144 @@
+name: Deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-wind
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy assistant-api Worker
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      WORKER_NAME: assistant-api
+      LIVE_URL: https://assistant-api.assistant-service.workers.dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Check deployment credentials
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Missing CLOUDFLARE_API_TOKEN secret or CLOUDFLARE_ACCOUNT_ID variable in the production environment."
+            exit 1
+          fi
+      - run: npm ci
+      - name: Check formatting
+        run: npm run format:check
+      - name: Worker tests, Turnstile guard, agent-rules drift check and renderer tests
+        run: npm test
+        env:
+          TURNSTILE_LIVE_SITEVERIFY: "1"
+      - name: Build Worker
+        run: npm run build
+      - name: Bundle check
+        run: npx wrangler deploy --dry-run --outdir .wrangler/dry-run
+      - name: Record current live version ID
+        run: |
+          node --input-type=module -e '
+            const res = await fetch(
+              `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/workers/scripts/${process.env.WORKER_NAME}/deployments`,
+              { headers: { Authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}` } },
+            );
+            if (!res.ok) throw new Error(`Deployments API returned ${res.status}`);
+            const json = await res.json();
+            const current = json.result?.deployments?.[0]?.versions?.map((v) => `${v.version_id}@${v.percentage}%`).join(", ") ?? "unknown";
+            console.log(`Previous live version: ${current}`);
+          '
+      - name: Deploy with Wrangler
+        run: npx wrangler deploy
+      - name: Verify deployed Worker matches build byte for byte
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            import path from "node:path";
+            import crypto from "node:crypto";
+
+            const res = await fetch(
+              `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/workers/scripts/${process.env.WORKER_NAME}`,
+              { headers: { Authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}` } },
+            );
+            if (!res.ok) throw new Error(`Script download returned ${res.status}`);
+            const rawBuf = Buffer.from(await res.arrayBuffer());
+            const firstLineEnd = rawBuf.indexOf(Buffer.from("\r\n"));
+            const delim = rawBuf.subarray(0, firstLineEnd);
+            const parts = new Map();
+            let pos = 0;
+            while (pos < rawBuf.length) {
+              const start = rawBuf.indexOf(delim, pos);
+              if (start === -1) break;
+              let bodyStart = start + delim.length;
+              if (rawBuf[bodyStart] === 0x2d && rawBuf[bodyStart + 1] === 0x2d) break;
+              if (rawBuf[bodyStart] === 0x0d && rawBuf[bodyStart + 1] === 0x0a) bodyStart += 2;
+              const next = rawBuf.indexOf(delim, bodyStart);
+              if (next === -1) break;
+              let partBuf = rawBuf.subarray(bodyStart, next);
+              if (partBuf.length >= 2 && partBuf[partBuf.length - 2] === 0x0d && partBuf[partBuf.length - 1] === 0x0a) {
+                partBuf = partBuf.subarray(0, partBuf.length - 2);
+              }
+              const headerEnd = partBuf.indexOf(Buffer.from("\r\n\r\n"));
+              const headers = partBuf.subarray(0, headerEnd).toString("utf8");
+              const content = partBuf.subarray(headerEnd + 4);
+              const name = headers.match(/filename="([^"]+)"/)?.[1] || headers.match(/name="([^"]+)"/)?.[1];
+              if (name) parts.set(name, content);
+              pos = next;
+            }
+
+            let failed = false;
+            for (const name of ["worker.js", "stockfish-19-lite-single.bin"]) {
+              const local = fs.readFileSync(path.join("dist", name));
+              const remote = parts.get(name);
+              if (!remote) {
+                console.error(`MISSING remote part: ${name}`);
+                failed = true;
+                continue;
+              }
+              const lh = crypto.createHash("sha256").update(local).digest("hex");
+              const rh = crypto.createHash("sha256").update(remote).digest("hex");
+              console.log(`${name}: local=${local.length}B (${lh}) | remote=${remote.length}B (${rh})`);
+              if (!local.equals(remote)) {
+                console.error(`MISMATCH: ${name}`);
+                failed = true;
+              }
+            }
+            if (failed) process.exit(1);
+            console.log("Byte-for-byte verification passed.");
+          '
+      - name: Record new live version ID
+        run: |
+          node --input-type=module -e '
+            const res = await fetch(
+              `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/workers/scripts/${process.env.WORKER_NAME}/deployments`,
+              { headers: { Authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}` } },
+            );
+            if (!res.ok) throw new Error(`Deployments API returned ${res.status}`);
+            const json = await res.json();
+            const current = json.result?.deployments?.[0]?.versions?.map((v) => `${v.version_id}@${v.percentage}%`).join(", ") ?? "unknown";
+            console.log(`New live version: ${current}`);
+          '
+      - name: Smoke test health endpoint
+        run: |
+          for i in 1 2 3 4 5 6; do
+            body=$(curl -fsS "${LIVE_URL}/api/health" || true)
+            echo "Attempt $i: $body"
+            if echo "$body" | grep -q '"ok":true' && echo "$body" | grep -q '"service":"assistant-api"'; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Health check failed after deploy"
+          exit 1

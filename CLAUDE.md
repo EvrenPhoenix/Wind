@@ -6,9 +6,10 @@ All shared rules for AI agents live in AGENTS.md; open and follow it before chan
 
 This repository is the source of the live site: the Cloudflare Worker `assistant-api`, at
 https://assistant-api.assistant-service.workers.dev. Building `main` reproduces the live Worker byte for byte.
-Deploys are made by hand with `npm run deploy` (Wrangler uses `CLOUDFLARE_API_TOKEN` from the environment or a
-`npx wrangler login` session); CI (`.github/workflows/ci.yml`) tests every push to `main` and every pull request
-but never deploys. Treat a deploy as a release. Push only changes the owner asked for, with `npm test` passing.
+Deploys are made by hand from `main` via the manual GitHub Actions workflow (`.github/workflows/deploy.yml`), or with
+`npm run deploy` as a fallback (Wrangler uses `CLOUDFLARE_API_TOKEN` from the environment or a `npx wrangler login`
+session); CI (`.github/workflows/ci.yml`) tests every push to `main` and every pull request and never deploys
+automatically. Treat a deploy as a release. Push only changes the owner asked for, with `npm test` passing.
 
 ## Commands
 
@@ -16,8 +17,9 @@ but never deploys. Treat a deploy as a release. Push only changes the owner aske
   and the reply renderer's golden tests. Nothing calls an AI provider. CI also sets `TURNSTILE_LIVE_SITEVERIFY=1`, which adds a
   check against the real Siteverify with Cloudflare's public test keys.
 - `npm run build`: builds `src/` into `dist/` (the Worker, with the page and its files inside).
-- `npm run deploy`: builds and deploys by hand (Wrangler uses `CLOUDFLARE_API_TOKEN` from the environment or a
-  `npx wrangler login` session). Pushing to `main` does not deploy: CI only tests, builds and dry-runs.
+- `npm run deploy`: fallback local deploy command (Wrangler uses `CLOUDFLARE_API_TOKEN` from the environment or a
+  `npx wrangler login` session). Prefer the manual **Deploy** workflow (`.github/workflows/deploy.yml`), which runs
+  all checks first and verifies the deployed script byte for byte. Pushing to `main` never deploys automatically.
 
 See README.md for the file map, and build.mjs for how the page and files are embedded in the Worker
 (`__embed("NAME")`, `/*@embed …*/`). The source was recovered from the live Worker (version 240) on 27 November 2026,
