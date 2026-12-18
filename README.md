@@ -6,7 +6,8 @@ Wind — Personal AI is your personal AI assistant for stories, code, plans and 
 sources, Wisp the companion, and chess against Wind Bot.
 
 **This repository is the live site's source.** Building `main` reproduces the deployed Worker byte for byte. Deploys
-are made by hand with `npm run deploy` (see [Deploying](#deploying)); CI tests every change but never deploys.
+are made by hand via GitHub Actions or `npm run deploy` as a fallback (see [Deploying](#deploying)); CI tests every
+change and never deploys automatically.
 
 ## Working on it
 
@@ -101,8 +102,12 @@ check against the real Siteverify with Cloudflare's public test keys.
 
 ## Deploying
 
-Deploys are made by hand: `npm run deploy` builds the Worker and runs `wrangler deploy`. Wrangler uses
-`CLOUDFLARE_API_TOKEN` from the environment, or a `npx wrangler login` session.
+Deploys are made by hand from `main` via **Actions → Deploy → Run workflow** (`.github/workflows/deploy.yml`), which
+uses the `production` environment (`CLOUDFLARE_API_TOKEN` secret and `CLOUDFLARE_ACCOUNT_ID` variable), runs the full
+install, tests and build, deploys with Wrangler, downloads the deployed Worker to verify `worker.js` and
+`stockfish-19-lite-single.bin` match `dist/` byte for byte, and checks `GET /api/health`. As a fallback, run
+`npm run deploy` locally (Wrangler uses `CLOUDFLARE_API_TOKEN` from the environment, or a `npx wrangler login`
+session).
 
 - `.github/workflows/ci.yml` tests every push to `main` and every pull request, builds the Worker and checks the
   bundle with `wrangler deploy --dry-run`. It never deploys, so pushing never changes the live site.
