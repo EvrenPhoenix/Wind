@@ -41,3 +41,5 @@ export class WindUsageCap{
   await this.storage.put({[all]:used.global+1,[one]:used.client+1});
   if(used.global===0){const old=[...(await this.storage.list({end:b.day})).keys()];for(let i=0;i<old.length;i+=128)await this.storage.delete(old.slice(i,i+128))}
   return Response.json({ok:true,global:used.global+1,client:used.client+1})}}
+
+export class UsageCap extends WindUsageCap{}
