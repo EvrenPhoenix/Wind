@@ -69,7 +69,7 @@
   "durable_objects": {
     "bindings": [{ "name": "USAGE", "class_name": "WindUsageCap" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UsageCap"] }, { "tag": "v2", "new_sqlite_classes": ["WindUsageCap"], "deleted_classes": ["UsageCap"] }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UsageCap"] }, { "tag": "v2", "new_sqlite_classes": ["WindUsageCap"] }],
   "ratelimits": [
     // 30 requests a minute per IP for each of the six AI endpoints (each has its own bucket, so up to 180 a minute in
     // all): more than a chat with follow-ups, Wisp or a fast chess game sends, and a spam shield in front of the
