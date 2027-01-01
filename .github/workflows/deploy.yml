@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy assistant-api Worker
+    name: Deploy wind Worker
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
@@ -20,8 +20,8 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-      WORKER_NAME: assistant-api
-      LIVE_URL: https://assistant-api.assistant-service.workers.dev
+      WORKER_NAME: wind
+      LIVE_URL: https://wind.assistant-service.workers.dev
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -135,7 +135,7 @@ jobs:
           for i in 1 2 3 4 5 6; do
             body=$(curl -fsS "${LIVE_URL}/api/health" || true)
             echo "Attempt $i: $body"
-            if echo "$body" | grep -q '"ok":true' && echo "$body" | grep -q '"service":"assistant-api"'; then
+            if echo "$body" | grep -q '"ok":true' && echo "$body" | grep -q '"service":"wind"'; then
               exit 0
             fi
             sleep 5

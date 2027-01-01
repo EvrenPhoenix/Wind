@@ -56,7 +56,7 @@ Treat each of these as blocking (request changes):
 
 ## About this repository
 
-The source of the live site, the Cloudflare Worker `assistant-api` (https://assistant-api.assistant-service.workers.dev).
+The source of the live site, the Cloudflare Worker `wind` (https://wind.assistant-service.workers.dev).
 `README.md` describes the files and commands, and `SECURITY.md` how the AI endpoints are guarded. `CLAUDE.md` holds
 further notes that apply to every agent (language, place, Wind Bot, the renderer's golden file, npm overrides).
 

@@ -4,8 +4,8 @@ All shared rules for AI agents live in AGENTS.md; open and follow it before chan
 
 # Wind: notes for Claude
 
-This repository is the source of the live site: the Cloudflare Worker `assistant-api`, at
-https://assistant-api.assistant-service.workers.dev. Building `main` reproduces the live Worker byte for byte.
+This repository is the source of the live site: the Cloudflare Worker `wind`, at
+https://wind.assistant-service.workers.dev. Building `main` reproduces the live Worker byte for byte.
 Deploys are made by hand from `main` via the manual GitHub Actions workflow (`.github/workflows/deploy.yml`), or with
 `npm run deploy` as a fallback (Wrangler uses `CLOUDFLARE_API_TOKEN` from the environment or a `npx wrangler login`
 session); CI (`.github/workflows/ci.yml`) tests every push to `main` and every pull request and never deploys
@@ -48,5 +48,5 @@ which is why the page is one HTML file with everything inlined.
 
 ## Undoing a bad deploy
 
-Roll back to the previous version (`npx wrangler rollback`, or Workers & Pages > assistant-api > Deployments in the
+Roll back to the previous version (`npx wrangler rollback`, or Workers & Pages > wind > Deployments in the
 Cloudflare dashboard), then revert the commit on `main` so the next deploy doesn't bring it back.

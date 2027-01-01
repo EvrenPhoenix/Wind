@@ -39,7 +39,7 @@ const siteverifyCalls = () => outboundCalls.filter((c) => c.url === SITEVERIFY);
 
 let logs = "";
 let dist, modules, bare, keyed, limited, unset, dummy, capped;
-const NAME = "assistant-api";
+const NAME = "wind";
 // Miniflare 5 (the build stable wrangler 4.169.1 ships with): each Worker is { config, dev }. `config` mirrors the live
 // Worker (its modules, the compatibility date in wrangler.jsonc, and env: the text vars, the USAGE Durable Object and,
 // where a test adds it, CHAT_LIMITER); `dev` holds the test-only outbound fetch.
@@ -185,7 +185,7 @@ test("serves the manifest, icons, font, chess files and service worker", async (
 
 test("health is unchanged: it reports whether Wind has its key, and needs no session", async () => {
   assert.deepEqual(await (await get(bare, "/api/health")).json(),
-    { ok: true, service: "assistant-api", configured: false, providers: { nvidia: false }, active: ["nvidia"], model: "AI assistant" });
+    { ok: true, service: "wind", configured: false, providers: { nvidia: false }, active: ["nvidia"], model: "AI assistant" });
   assert.equal((await (await get(keyed, "/api/health")).json()).configured, true);
 });
 

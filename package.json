@@ -2,7 +2,7 @@
   "name": "wind",
   "private": true,
   "type": "module",
-  "description": "Wind — Personal AI: the source of the live site (Cloudflare Worker assistant-api).",
+  "description": "Wind — Personal AI: the source of the live site (Cloudflare Worker wind).",
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test test/*.test.mjs",
