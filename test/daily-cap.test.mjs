@@ -1,4 +1,4 @@
-// Daily caps on the AI endpoints (src/worker/usage.js): the real UsageCap Durable Object on an in-memory storage,
+// Daily caps on the AI endpoints (src/worker/usage.js): the real WindUsageCap Durable Object on an in-memory storage,
 // behind a fake USAGE binding. Like the guard test, it runs the built worker.js under plain Node (no Miniflare), so it
 // also runs where workerd can't start. Siteverify always passes here; every provider answers 502, and nothing reaches
 // the network.
@@ -30,7 +30,7 @@ let dir, file, calls = [], logs = [];
 before(() => {
   // The Worker as built, minus the chess engine's binary import (Node can't import .bin; no test here needs it).
   const code = assemble()["worker.js"].toString("utf8").replace(/^import SF_WASM from .*$/m, "const SF_WASM = new Uint8Array(0);");
-  assert.match(code, /^export class UsageCap\{/m, "the built worker.js exports the UsageCap class");
+  assert.match(code, /^export class WindUsageCap\{/m, "the built worker.js exports the WindUsageCap class");
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "wind-cap-"));
   file = path.join(dir, "worker.mjs");
   fs.writeFileSync(file, code);
@@ -58,8 +58,8 @@ function memoryStorage() {
     async delete(keys) { let n = 0; for (const k of keys) if (m.delete(k)) n++; return n; },
   };
 }
-function usageBinding(UsageCap) {
-  const storage = memoryStorage(), object = new UsageCap({ storage });
+function usageBinding(WindUsageCap) {
+  const storage = memoryStorage(), object = new WindUsageCap({ storage });
   const binding = { asked: 0, data: storage.data, idFromName: (n) => n, get: () => ({ fetch: (url, init) => { binding.asked++; return object.fetch(new Request(url, init)); } }) };
   return binding;
 }
@@ -69,7 +69,7 @@ async function setup(extra = {}) {
     NVIDIA_API_KEY: "test", NVIDIA_FACE_KEY: "test", NVIDIA_TALK_KEY: "test", GROQ_API_KEY: "test", LANGSEARCH_API_KEY: "test", TAVILY_API_KEY: "test",
     TURNSTILE_SITE_KEY: "0x4AAAAAAAtest-sitekey", TURNSTILE_SECRET_KEY: "0x4AAAAAAAtest-secret-not-real", TURNSTILE_HOSTNAMES: HOST,
     CHAT_LIMITER: { async limit() { return { success: true }; } },
-    USAGE: usageBinding(mod.UsageCap),
+    USAGE: usageBinding(mod.WindUsageCap),
     ...extra,
   };
   const call = (p, body, { ip = "203.0.113.9", cookie } = {}) => mod.default.fetch(new Request(ORIGIN + p, {
@@ -169,9 +169,9 @@ test("if the counter can't be reached, AI requests are refused (503) before any 
   }
 });
 
-test("UsageCap keeps only today's counts and refuses malformed requests", async () => {
+test("WindUsageCap keeps only today's counts and refuses malformed requests", async () => {
   const { mod } = await setup();
-  const storage = memoryStorage(), cap = new mod.UsageCap({ storage });
+  const storage = memoryStorage(), cap = new mod.WindUsageCap({ storage });
   const ask = (body) => cap.fetch(new Request("https://usage-cap/count", { method: "POST", body: JSON.stringify(body) }));
   const a = "a".repeat(24), b = "b".repeat(24);
   await ask({ day: "2026-11-28", client: a, perClient: 5, global: 5 });

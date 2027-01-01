@@ -54,7 +54,7 @@ that Wind isn't set up. `npm run dev` runs `wrangler dev` too, and Wrangler buil
 |---|---|
 | `src/worker/shell.js` | Serves the page and its files (icons, manifest, font, chess pieces, Stockfish, Wisp's shading script, service worker). Large embedded files appear as `__embed("NAME")`, and the build fills them in. |
 | `src/worker/turnstile.js` | The bot check in front of the AI endpoints: `/api/session` and the session cookie (see [Bot check](#bot-check-turnstile)). |
-| `src/worker/usage.js` | The daily caps on the AI endpoints and `UsageCap`, the Durable Object that counts them (see [Daily caps](#daily-caps)). |
+| `src/worker/usage.js` | The daily caps on the AI endpoints and `WindUsageCap`, the Durable Object that counts them (see [Daily caps](#daily-caps)). |
 | `src/worker/api.js` | The API: `/api/chat` (NVIDIA models, web research, weather), `/api/followups`, `/api/wisp/*`, `/api/chess/*`, `/api/health`. Its fetch handler first sends plain `http://` requests to `https://` (301; workers.dev has no "Always Use HTTPS" setting). |
 | `src/page/index.html` | The page markup. `/*@embed …*/` marks where the stylesheet and scripts go. |
 | `src/page/styles.css` | All of the page's styles. |
@@ -91,7 +91,7 @@ check against the real Siteverify with Cloudflare's public test keys.
   where workerd can't start. It fails if any `/api/` route can reach a provider without a session, if
   `OPEN_API_ROUTES` stops matching what the fetch handler serves before the check, if an endpoint is dispatched
   outside `/api/`, or if a new AI endpoint is not listed in its `AI_ROUTES`.
-- **Daily caps** (`test/daily-cap.test.mjs`, plain Node): the real `UsageCap` on an in-memory storage. Fails if an AI
+- **Daily caps** (`test/daily-cap.test.mjs`, plain Node): the real `WindUsageCap` on an in-memory storage. Fails if an AI
   endpoint isn't capped, counts a refused request, misses a 429 or its `Retry-After`, or lets a request through when
   the counter can't be reached.
 - **Agent rules** (`test/agent-rules.test.mjs`): fails if `AGENTS.md`, `CLAUDE.md`, the Copilot file or the Gemini
@@ -143,7 +143,7 @@ reply (`/api/chat`), then its follow-up question chips (`/api/followups`). Wisp 
 one each. A request over a cap gets `429` with `code: "daily_limit"` and `Retry-After` until midnight UTC, and is not
 counted.
 
-One Durable Object, `UsageCap` (binding `USAGE`, created by the `migrations` entry in `wrangler.jsonc`), keeps the
+One Durable Object, `WindUsageCap` (binding `USAGE`, created by the `migrations` entry in `wrangler.jsonc`), keeps the
 counts, so the caps hold across every Cloudflare location. Its SQLite storage is part of the Workers Free plan: past
 the free daily limits a call fails, and nothing is billed. If the counter can't be reached, AI requests are refused
 (`503`, `code: "usage_unavailable"`) and the error is logged as `usage_cap_unavailable`: the caps fail closed.

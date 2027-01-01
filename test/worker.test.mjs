@@ -61,10 +61,10 @@ const worker = (vars, env = {}) => new Miniflare({
       env: {
         ...Object.fromEntries(Object.entries(vars).map(([k, value]) => [k, { type: "text", value }])),
         // The daily caps' counter, as on the live Worker (src/worker/usage.js; SQLite storage).
-        USAGE: { type: "durable-object", worker: NAME, exportName: "UsageCap" },
+        USAGE: { type: "durable-object", worker: NAME, exportName: "WindUsageCap" },
         ...env,
       },
-      exports: { UsageCap: { type: "durable-object", storage: "sqlite" } },
+      exports: { WindUsageCap: { type: "durable-object", storage: "sqlite" } },
     },
     dev: { outboundService: { type: "fetcher", handler: outbound } },
   }],
@@ -78,7 +78,7 @@ before(async () => {
   limited = worker({ ...TURNSTILE, NVIDIA_API_KEY: "test-key-not-real" }, { CHAT_LIMITER: { type: "rate-limit", namespace: "1", simple: { limit: 2, period: 60 } } });
   unset = worker({ NVIDIA_API_KEY: "test-key-not-real" });
   dummy = worker({ TURNSTILE_SITE_KEY: "1x00000000000000000000AA", TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA", TURNSTILE_HOSTNAMES: "example.com" });
-  // A daily cap of 1 per visitor, to show UsageCap counting in the Workers runtime.
+  // A daily cap of 1 per visitor, to show WindUsageCap counting in the Workers runtime.
   capped = worker({ ...TURNSTILE, NVIDIA_API_KEY: "test-key-not-real", AI_DAILY_LIMIT_PER_CLIENT: "1" });
   await Promise.all([bare.ready, keyed.ready, limited.ready, unset.ready, dummy.ready, capped.ready]);
 });
@@ -298,7 +298,7 @@ test("refused requests don't use up the visitor's CHAT_LIMITER bucket", async ()
   assert.equal(third.status, 429, "the limit itself still applies");
 });
 
-test("the daily cap is counted by the UsageCap Durable Object in the Workers runtime", async () => {
+test("the daily cap is counted by the WindUsageCap Durable Object in the Workers runtime", async () => {
   const ip = "198.51.100.90", cookie = await session(capped, { "CF-Connecting-IP": ip });
   const first = await postJson(capped, "/api/followups", { q: "hi", a: "hello" }, { Cookie: cookie, "CF-Connecting-IP": ip });
   assert.notEqual(first.status, 429, "the first request is within the cap of 1");

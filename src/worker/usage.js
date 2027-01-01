@@ -5,12 +5,12 @@
 // AI_DAILY_LIMIT_PER_CLIENT a UTC day per visitor network (the IPv4 address, or the IPv6 /64, as the Turnstile cookie
 // groups them, so a /64 can't rotate addresses to get round it) and AI_DAILY_GLOBAL_LIMIT a day for everyone. A request
 // over a cap gets 429 with Retry-After until midnight UTC and is not counted. The counts live in one Durable Object,
-// UsageCap below (binding USAGE), so the caps hold across every Cloudflare location. If the counter can't be reached,
+// WindUsageCap below (binding USAGE), so the caps hold across every Cloudflare location. If the counter can't be reached,
 // the request is refused (503, logged as usage_cap_unavailable): the caps fail closed, like the Turnstile check.
 const CAP_DEFAULTS={global:3000,perClient:400};
 let capFullDay="";   // once everyone's cap is reached, this isolate refuses the rest of the day without asking again
 const capLimit=(v,d)=>{const n=parseInt(v,10);return Number.isFinite(n)&&n>=1?Math.min(n,10000000):d};
-// The visitor's key: a SHA-256 hash of the day and their network (raw IPs are never stored; UsageCap keeps a key for a
+// The visitor's key: a SHA-256 hash of the day and their network (raw IPs are never stored; WindUsageCap keeps a key for a
 // day). The hash has no secret in it, so keys are never logged.
 async function capClient(req,day){const d=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("wind:"+day+":"+tsNetwork(req)));return[...new Uint8Array(d)].slice(0,12).map(b=>b.toString(16).padStart(2,"0")).join("")}
 // null when the request may go on; otherwise the answer to send (429 over a cap, 503 when the counter can't be reached)
@@ -31,7 +31,7 @@ async function dailyCap(env,req,h){
 // count and everyone's are both under their caps, both go up by one ({ok: true}); otherwise nothing is counted
 // ({ok: false}). It runs one request at a time around its storage calls, so two requests can't both take the last
 // place. Only today's counts are kept: the first count of a new day deletes the days before it.
-export class UsageCap{
+export class WindUsageCap{
  constructor(state){this.storage=state.storage}
  async fetch(request){
   let b=null;try{b=await request.json()}catch{}
